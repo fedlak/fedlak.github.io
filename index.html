@@ -143,6 +143,16 @@
             background: var(--accent); color: black;
             box-shadow: 0 0 20px var(--accent);
         }
+        .oauth-btn {
+            border-color: var(--accent);
+            color: var(--accent);
+            box-shadow: 0 0 10px rgba(0, 255, 65, 0.2);
+        }
+        .oauth-btn:hover {
+            background: var(--accent);
+            color: black;
+            box-shadow: 0 0 20px var(--accent);
+        }
         .manifest {
             margin-top: 60px; font-size: 0.9em; max-width: 600px;
             opacity: 0.7; text-align: center; border-left: 4px solid var(--red);
@@ -184,6 +194,12 @@
         .switch-btn:hover {
             background: var(--accent); color: black;
         }
+        .hint {
+            font-size: 0.7rem; margin: 5px 0 10px; opacity: 0.6; text-align: left;
+        }
+        .hint span {
+            color: var(--accent);
+        }
     </style>
 </head>
 <body>
@@ -209,32 +225,32 @@
 </div>
 
 <div class="container">
-    <!-- Блок авторизации (Email / Phone / Telegram) -->
+    <!-- Блок авторизации -->
     <div id="login-block">
         <p>ДОСТУП К РЕСУРСАМ ТОЛЬКО ПОСЛЕ АВТОРИЗАЦИИ</p>
         
-        <!-- Переключатель способа входа -->
+        <!-- Переключатель -->
         <div class="switch-buttons">
             <button id="switch-to-email" class="switch-btn">ПОЧТА</button>
-            <button id="switch-to-phone" class="switch-btn">ТЕЛЕФОН</button>
+            <button id="switch-to-oauth" class="switch-btn">GOOGLE</button>
         </div>
 
-        <!-- Форма для Email -->
+        <!-- Форма Email -->
         <div id="email-auth-form">
             <input type="email" id="email-input" placeholder="E-MAIL" class="auth-input">
             <input type="password" id="password-input" placeholder="ПАРОЛЬ" class="auth-input">
+            <div class="hint">
+                <span>*</span> Если впервые — придумайте пароль и нажмите «РЕГИСТРАЦИЯ»
+            </div>
             <button class="btn" id="signup-email-btn">РЕГИСТРАЦИЯ</button>
             <button class="btn btn-outline" id="login-email-btn">ВХОД</button>
+            <button class="btn-outline" id="send-magic-link-btn" style="margin-top: 10px;">ВОЙТИ БЕЗ ПАРОЛЯ (ССЫЛКА)</button>
         </div>
 
-        <!-- Форма для Телефона -->
-        <div id="phone-auth-form" style="display:none;">
-            <input type="tel" id="phone-input" placeholder="+7 999 123-45-67" class="auth-input">
-            <button class="btn" id="send-sms-code-btn">ОТПРАВИТЬ КОД</button>
-            <div id="sms-code-section" style="display:none; margin-top:15px;">
-                <input type="text" id="sms-code-input" placeholder="КОД ИЗ SMS" class="auth-input">
-                <button class="btn btn-outline" id="verify-sms-code-btn">ПОДТВЕРДИТЬ</button>
-            </div>
+        <!-- Форма Google -->
+        <div id="oauth-auth-form" style="display:none;">
+            <p style="font-size:0.8rem; opacity:0.7; margin: 15px 0 10px;">ВОЙТИ ЧЕРЕЗ GOOGLE</p>
+            <button class="btn oauth-btn" id="login-google">GOOGLE</button>
         </div>
 
         <!-- Разделитель и Telegram -->
@@ -271,6 +287,7 @@
     const SUPABASE_URL = 'https://wopzgckzmrouerlabmfs.supabase.co';
     const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndvcHpnY2t6bXJvdWVybGFibWZzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU3NTA4MzgsImV4cCI6MjA5MTMyNjgzOH0.3tzRzrUFylKftzuaY74f8PpL3lchwOrGfA6-zCElrVU';
     const BOT_NAME = 'Fedlak_bot';
+    const SITE_URL = 'https://fedlak.github.io';  // важно для редиректа
 
     let supabaseClient;
     let currentProfile = null;
@@ -285,7 +302,7 @@
         }
         supabaseClient = lib.createClient(SUPABASE_URL, SUPABASE_KEY);
         
-        // Проверка существующей сессии (после входа/регистрации)
+        // Проверка существующей сессии
         const { data: { session } } = await supabaseClient.auth.getSession();
         if (session) {
             await handleSupabaseSession(session);
@@ -295,23 +312,35 @@
         setupAuthForms();
     });
 
-    // ---------- ОБРАБОТЧИКИ ФОРМ АВТОРИЗАЦИИ ----------
+    // ---------- ОБРАБОТЧИКИ ФОРМ ----------
     function setupAuthForms() {
-        // Переключение между формами
-        document.getElementById('switch-to-email').addEventListener('click', () => {
+        // Переключение
+        document.getElementById('switch-to-email')?.addEventListener('click', () => {
             document.getElementById('email-auth-form').style.display = 'block';
-            document.getElementById('phone-auth-form').style.display = 'none';
+            document.getElementById('oauth-auth-form').style.display = 'none';
         });
-        document.getElementById('switch-to-phone').addEventListener('click', () => {
+        document.getElementById('switch-to-oauth')?.addEventListener('click', () => {
             document.getElementById('email-auth-form').style.display = 'none';
-            document.getElementById('phone-auth-form').style.display = 'block';
+            document.getElementById('oauth-auth-form').style.display = 'block';
+        });
+
+        // Google OAuth
+        document.getElementById('login-google')?.addEventListener('click', async () => {
+            const { error } = await supabaseClient.auth.signInWithOAuth({
+                provider: 'google',
+                options: { redirectTo: SITE_URL }
+            });
+            if (error) alert('Ошибка входа через Google: ' + error.message);
         });
 
         // Email: регистрация
-        document.getElementById('signup-email-btn').addEventListener('click', async () => {
+        document.getElementById('signup-email-btn')?.addEventListener('click', async () => {
             const email = document.getElementById('email-input').value;
             const password = document.getElementById('password-input').value;
-            const { data, error } = await supabaseClient.auth.signUp({ email, password });
+            const { data, error } = await supabaseClient.auth.signUp({
+                email, password,
+                options: { emailRedirectTo: SITE_URL }
+            });
             if (error) alert('Ошибка регистрации: ' + error.message);
             else {
                 alert('Проверьте почту для подтверждения!');
@@ -319,8 +348,8 @@
             }
         });
 
-        // Email: вход
-        document.getElementById('login-email-btn').addEventListener('click', async () => {
+        // Email: вход по паролю
+        document.getElementById('login-email-btn')?.addEventListener('click', async () => {
             const email = document.getElementById('email-input').value;
             const password = document.getElementById('password-input').value;
             const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
@@ -328,34 +357,24 @@
             else await handleSupabaseSession(data.session);
         });
 
-        // Телефон: отправка кода
-        document.getElementById('send-sms-code-btn').addEventListener('click', async () => {
-            const phoneNumber = document.getElementById('phone-input').value;
-            const { data, error } = await supabaseClient.auth.signInWithOtp({ phone: phoneNumber });
-            if (error) alert('Ошибка отправки SMS: ' + error.message);
-            else {
-                document.getElementById('sms-code-section').style.display = 'block';
-                alert('Код отправлен!');
-            }
-        });
-
-        // Телефон: подтверждение кода
-        document.getElementById('verify-sms-code-btn').addEventListener('click', async () => {
-            const phoneNumber = document.getElementById('phone-input').value;
-            const token = document.getElementById('sms-code-input').value;
-            const { data, error } = await supabaseClient.auth.verifyOtp({ phone: phoneNumber, token, type: 'sms' });
-            if (error) alert('Неверный код: ' + error.message);
-            else await handleSupabaseSession(data.session);
+        // Email: Magic Link
+        document.getElementById('send-magic-link-btn')?.addEventListener('click', async () => {
+            const email = document.getElementById('email-input').value;
+            const { error } = await supabaseClient.auth.signInWithOtp({
+                email,
+                options: { emailRedirectTo: SITE_URL }
+            });
+            if (error) alert('Ошибка: ' + error.message);
+            else alert('Ссылка отправлена. Проверьте почту.');
         });
     }
 
-    // ---------- ОБРАБОТКА СЕССИИ SUPABASE (после входа) ----------
+    // ---------- ОБРАБОТКА СЕССИИ SUPABASE ----------
     async function handleSupabaseSession(session) {
         if (!session) return;
         const user = session.user;
         currentUser = user;
         
-        // Получаем или создаём профиль
         let { data: profile, error } = await supabaseClient
             .from('profiles')
             .select('*')
@@ -363,12 +382,11 @@
             .single();
         
         if (error && error.code === 'PGRST116') {
-            // Создаём профиль
             const { data: newProfile, error: createError } = await supabaseClient
                 .from('profiles')
                 .insert([{ 
                     id: user.id,
-                    username: user.email || user.phone || 'user',
+                    username: user.email || user.user_metadata?.full_name || 'user',
                     avatar_url: user.user_metadata?.avatar_url
                 }])
                 .select()
@@ -483,4 +501,4 @@
     };
 </script>
 </body>
-    </html>
+</html>
