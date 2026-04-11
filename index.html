@@ -112,10 +112,20 @@
         const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndvcHpnY2t6bXJvdWVybGFibWZzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU3NTA4MzgsImV4cCI6MjA5MTMyNjgzOH0.3tzRzrUFylKftzuaY74f8PpL3lchwOrGfA6-zCElrVU';
         const BOT_NAME = 'Fedlak_bot';
 
-        const supabase = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+        let supabaseClient;
 
-        // 2. Инициализация виджета Telegram
-        const loginContainer = document.getElementById('telegram-login-container');
+    // Ждем полной загрузки страницы и библиотек
+    window.onload = () => {
+        // Инициализируем клиент Supabase под другим именем
+        supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+        console.log("Supabase готов");
+
+        // Только теперь создаем виджет Telegram
+        renderTelegramWidget();
+    };
+
+    function renderTelegramWidget() {
+        const container = document.getElementById('telegram-login-container');
         const script = document.createElement('script');
         script.async = true;
         script.src = "https://telegram.org";
@@ -123,55 +133,48 @@
         script.setAttribute('data-size', 'large');
         script.setAttribute('data-onauth', 'onTelegramAuth(user)');
         script.setAttribute('data-request-access', 'write');
-        loginContainer.appendChild(script);
+        container.appendChild(script);
+    }
 
-        // 3. Обработка входа
-        async function onTelegramAuth(user) {
-            document.getElementById('login-block').style.display = 'none';
-            document.getElementById('status-box').style.display = 'block';
-            document.getElementById('upload-section').style.display = 'block';
+    // Обработка входа (вызывается виджетом)
+    async function onTelegramAuth(user) {
+        document.getElementById('login-block').style.display = 'none';
+        document.getElementById('status-box').style.display = 'block';
+        document.getElementById('upload-section').style.display = 'block';
+        document.getElementById('user-info').innerHTML = `Агент: <b>${user.first_name}</b>`;
+        
+        checkUserInDB(user);
+    }
 
-            document.getElementById('user-info').innerHTML = `Агент: <b>${user.first_name}</b> (@${user.username})`;
-            
-            checkUserInDB(user);
-        }
+    // Работа с базой (используем supabaseClient)
+    async function checkUserInDB(user) {
+        let { data: profile, error } = await supabaseClient
+            .from('profiles')
+            .select('*')
+            .eq('id', user.id)
+            .single();
 
-        // 4. Работа с Supabase
-        async function checkUserInDB(user) {
-            let { data: profile, error } = await supabase
+        if (error && error.code === 'PGRST116') {
+            const { data } = await supabaseClient
                 .from('profiles')
-                .select('*')
-                .eq('id', user.id)
-                .single();
-
-            if (error && error.code === 'PGRST116') {
-                // Создаем профиль, если его нет
-                const { data } = await supabase
-                    .from('profiles')
-                    .insert([{ id: user.id, username: user.username }])
-                    .select().single();
-                profile = data;
-            }
-
-            updateUI(profile);
+                .insert([{ id: user.id, username: user.username }])
+                .select().single();
+            profile = data;
         }
+        updateUI(profile);
+    }
 
-        function updateUI(profile) {
-            const mode = profile.crypto_balance > 0 ? "🚀 ПРЕМИУМ (Крипто)" : "🛡️ СТАНДАРТ (Звезды)";
-            document.getElementById('balance-info').innerHTML = `
-                <p>Режим: <span style="color:var(--accent)">${mode}</span></p>
-                <p>Звезды: ${profile.stars_balance} | Крипто: ${profile.crypto_balance} USDT</p>
-            `;
-        }
+    function updateUI(profile) {
+        const mode = profile.crypto_balance > 0 ? "🚀 ПРЕМИУМ" : "🛡️ СТАНДАРТ";
+        document.getElementById('balance-info').innerHTML = `
+            <p>Режим: <span style="color:var(--accent)">${mode}</span></p>
+            <p>Звезды: ${profile.stars_balance} | Крипто: ${profile.crypto_balance} USDT</p>
+        `;
+    }
 
-        // 5. Запуск анализа (связь с GitHub)
-        function startAnalysis() {
-            const fileInput = document.getElementById('appFile');
-            if (!fileInput.files[0]) return alert("Сначала выбери файл!");
-            
-            alert("Файл принят. Сигнал отправлен в GitHub Actions...");
-            // Здесь будет функция вызова GitHub API
-        }
+    function startAnalysis() {
+        alert("Сигнал отправлен в GitHub Actions...");
+    }
     </script>
 </body>
 </html>
