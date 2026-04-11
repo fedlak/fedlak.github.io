@@ -4,15 +4,22 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Движение Последних | AI OS Dev</title>
-    <!-- Исправленная загрузка Supabase -->
+    <!-- Supabase -->
     <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
     <style>
         :root {
             --bg: #0a0a0a;
-            --accent: #00ff41; /* Цвет терминала "Матрицы" */
+            --accent: #00ff41;
             --text: #e0e0e0;
-            --card: #1a1a1a;
+            --card: #111;
+            --glass: rgba(0, 255, 65, 0.05);
+            --border-glow: 0 0 15px rgba(0, 255, 65, 0.2);
         }
+
+        * {
+            box-sizing: border-box;
+        }
+
         body {
             background: var(--bg);
             color: var(--text);
@@ -20,126 +27,262 @@
             display: flex;
             flex-direction: column;
             align-items: center;
-            padding: 20px;
+            padding: 30px 20px;
             margin: 0;
+            min-height: 100vh;
+            position: relative;
         }
+
+        /* Водяные знаки */
+        .watermark {
+            position: fixed;
+            font-size: clamp(80px, 15vw, 180px);
+            font-weight: 900;
+            font-style: italic;
+            color: rgba(255, 255, 255, 0.02);
+            white-space: nowrap;
+            pointer-events: none;
+            z-index: 0;
+            transform: rotate(-15deg);
+            user-select: none;
+            letter-spacing: 15px;
+            bottom: 10%;
+            right: 5%;
+        }
+
+        .watermark-2 {
+            position: fixed;
+            font-size: clamp(60px, 10vw, 120px);
+            font-weight: 900;
+            font-style: italic;
+            color: rgba(0, 255, 65, 0.03);
+            white-space: nowrap;
+            pointer-events: none;
+            z-index: 0;
+            transform: rotate(10deg);
+            user-select: none;
+            top: 15%;
+            left: 3%;
+            letter-spacing: 8px;
+        }
+
         .header {
             text-align: center;
             margin-bottom: 40px;
-            border-bottom: 1px solid var(--accent);
-            padding-bottom: 10px;
+            border-bottom: 2px solid var(--accent);
+            padding-bottom: 20px;
+            position: relative;
+            z-index: 2;
+            backdrop-filter: blur(2px);
+            width: 100%;
+            max-width: 700px;
         }
-        h1 { color: var(--accent); letter-spacing: 3px; }
+
+        h1 {
+            color: var(--accent);
+            letter-spacing: 6px;
+            text-shadow: 0 0 8px var(--accent);
+            font-size: 2.8rem;
+            margin-bottom: 5px;
+        }
+
+        .subtitle {
+            opacity: 0.8;
+            letter-spacing: 2px;
+            font-size: 1rem;
+        }
+
         .container {
             background: var(--card);
-            padding: 30px;
-            border-radius: 10px;
-            box-shadow: 0 0 20px rgba(0, 255, 65, 0.1);
+            padding: 35px 30px;
+            border-radius: 16px;
+            box-shadow: var(--border-glow), inset 0 0 30px rgba(0,0,0,0.5);
             width: 100%;
-            max-width: 500px;
+            max-width: 550px;
             text-align: center;
+            border: 1px solid rgba(0, 255, 65, 0.15);
+            position: relative;
+            z-index: 5;
+            backdrop-filter: blur(4px);
         }
+
         .status-box {
-            margin: 20px 0;
-            padding: 15px;
+            margin: 25px 0;
+            padding: 18px;
             border: 1px dashed var(--accent);
-            display: none; /* Скрыто до авторизации */
+            background: rgba(0, 20, 0, 0.3);
+            border-radius: 10px;
+            display: none;
+            text-align: left;
         }
+
         .upload-section {
-            margin-top: 20px;
+            margin-top: 25px;
             display: none;
         }
+
         input[type="file"] {
-            margin-bottom: 20px;
+            margin-bottom: 25px;
             color: var(--accent);
+            background: #1e1e1e;
+            border: 1px solid #333;
+            padding: 12px;
+            border-radius: 6px;
+            width: 100%;
+            cursor: pointer;
         }
-        .btn {
+
+        input[type="file"]::file-selector-button {
             background: transparent;
             border: 1px solid var(--accent);
             color: var(--accent);
-            padding: 10px 20px;
+            padding: 8px 16px;
+            margin-right: 15px;
             cursor: pointer;
             transition: 0.3s;
+            font-family: inherit;
         }
-        .btn:hover {
+
+        input[type="file"]::file-selector-button:hover {
             background: var(--accent);
             color: black;
         }
-        .manifest {
-            margin-top: 50px;
-            font-size: 0.8em;
-            max-width: 600px;
-            opacity: 0.6;
+
+        .btn {
+            background: transparent;
+            border: 1.5px solid var(--accent);
+            color: var(--accent);
+            padding: 14px 28px;
+            cursor: pointer;
+            transition: 0.25s;
+            font-weight: bold;
+            letter-spacing: 2px;
+            font-size: 1.1rem;
+            border-radius: 40px;
+            width: 100%;
+            text-transform: uppercase;
+            box-shadow: 0 0 10px rgba(0,255,65,0.1);
         }
+
+        .btn:hover {
+            background: var(--accent);
+            color: black;
+            box-shadow: 0 0 25px var(--accent);
+            transform: scale(1.02);
+        }
+
+        .btn:disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
+            box-shadow: none;
+        }
+
+        .manifest {
+            margin-top: 60px;
+            font-size: 0.9em;
+            max-width: 600px;
+            opacity: 0.5;
+            text-align: center;
+            border-left: 2px solid var(--accent);
+            padding-left: 20px;
+            font-style: italic;
+            position: relative;
+            z-index: 2;
+        }
+
+        hr {
+            border: none;
+            border-top: 1px solid #2a2a2a;
+            margin: 20px 0;
+        }
+
+        #user-info {
+            font-size: 1.2rem;
+        }
+
+        .inline-tag {
+            color: #777;
+            font-style: italic;
+            margin-left: 8px;
+            font-size: 0.8rem;
+        }
+
+        #telegram-login-container {
+            min-height: 45px;
+            margin-top: 15px;
+        }
+
+        .loader {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 3px solid rgba(0,255,65,0.2);
+            border-top-color: var(--accent);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-right: 8px;
+        }
+
+        @keyframes spin { to { transform: rotate(360deg); } }
     </style>
 </head>
 <body>
 
+    <!-- Водяные знаки в стиле граффити -->
+    <div class="watermark">∆Ⓐ⌀</div>
+    <div class="watermark-2">∆Ⓐ⌀::LAST</div>
+
     <div class="header">
         <h1>ДВИЖЕНИЕ ПОСЛЕДНИХ</h1>
-        <p>Модификация ПО | Разработка ОС | AI Agent</p>
+        <div class="subtitle">[ МОДИФИКАЦИЯ ПО | РАЗРАБОТКА ОС | AI AGENT ]</div>
+        <div style="margin-top: 10px; font-size: 0.7rem; opacity: 0.3;">initiated by ∆Ⓐ⌀</div>
     </div>
 
     <div class="container">
         <!-- Блок входа -->
         <div id="login-block">
-            <p>Для доступа к ресурсам ИИ необходимо авторизоваться:</p>
+            <p>🔐 Для доступа к ресурсам ИИ необходимо авторизоваться:</p>
             <div id="telegram-login-container"></div>
+            <p style="font-size: 0.7rem; margin-top: 15px; opacity: 0.5;">∆Ⓐ⌀ secure layer</p>
         </div>
 
         <!-- Блок статуса пользователя -->
         <div id="status-box" class="status-box">
             <div id="user-info"></div>
-            <hr style="border-color: #333;">
+            <hr>
             <div id="balance-info"></div>
         </div>
 
         <!-- Блок загрузки -->
         <div id="upload-section" class="upload-section">
-            <h3>Загрузить приложение на доработку</h3>
-            <input type="file" id="appFile">
-            <br>
-            <button class="btn" onclick="startAnalysis()">ЗАПУСТИТЬ АНАЛИЗ</button>
+            <h3 style="letter-spacing: 2px;">⬇ ЗАГРУЗИТЬ ПРИЛОЖЕНИЕ</h3>
+            <p style="font-size: 0.8rem; opacity: 0.6;">файл будет обработан ИИ-агентом ∆Ⓐ⌀</p>
+            <input type="file" id="appFile" accept="*/*">
+            <button class="btn" id="analyzeBtn" onclick="startAnalysis()">▶ ЗАПУСТИТЬ АНАЛИЗ</button>
         </div>
     </div>
 
     <div class="manifest">
         <p>>_ МАНИФЕСТ: Мы не первые, мы последние. Те, кто дорабатывает мир до идеала. Наш ИИ не просто пишет код, он эволюционирует приложения под любые задачи.</p>
+        <p style="margin-top: 15px;">[ ∆Ⓐ⌀ / system ready ]</p>
     </div>
 
     <script>
-        // 1. НАСТРОЙКИ (ЗАМЕНИ НА СВОИ)
+        // ================= НАСТРОЙКИ =================
         const SUPABASE_URL = 'https://wopzgckzmrouerlabmfs.supabase.co';
         const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndvcHpnY2t6bXJvdWVybGFibWZzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU3NTA4MzgsImV4cCI6MjA5MTMyNjgzOH0.3tzRzrUFylKftzuaY74f8PpL3lchwOrGfA6-zCElrVU';
         const BOT_NAME = 'Fedlak_bot';
 
         let supabaseClient;
+        let currentUser = null; // Будем хранить данные авторизованного пользователя
 
-        // *** ВАЖНО: Функция обратного вызова должна быть глобальной ***
-        window.onTelegramAuth = async function(user) {
-            console.log("Авторизация получена:", user);
-            document.getElementById('login-block').style.display = 'none';
-            document.getElementById('status-box').style.display = 'block';
-            document.getElementById('upload-section').style.display = 'block';
-            document.getElementById('user-info').innerHTML = `Агент: <b>${user.first_name}</b>`;
-            
-            await checkUserInDB(user);
-        };
-
-        // Заглушка для кнопки анализа, чтобы не было ошибки в консоли
-        window.startAnalysis = function() {
-            alert('Анализ запущен (функция в разработке)');
-            // Здесь будет логика обработки файла
-        };
-
+        // ================= ИНИЦИАЛИЗАЦИЯ =================
         window.addEventListener('load', function() {
-            console.log("Страница загружена. Проверяем библиотеку...");
+            console.log("🚀 Страница загружена. Проверяем библиотеку...");
             
-            // Проверяем наличие библиотеки Supabase
             const lib = window.supabase;
-            
             if (!lib) {
-                console.error("Критическая ошибка: Библиотека Supabase не загрузилась!");
+                console.error("❌ Библиотека Supabase не загрузилась!");
                 alert("Ошибка сети: не удалось загрузить базу данных. Попробуйте обновить страницу.");
                 return;
             }
@@ -153,32 +296,45 @@
             }
         });
 
+        // ================= ВИДЖЕТ TELEGRAM =================
         function renderTelegramWidget() {
             const container = document.getElementById('telegram-login-container');
             if (!container) return;
             
-            // Очищаем контейнер от предыдущих попыток
-            container.innerHTML = '';
+            container.innerHTML = ''; // очистка
             
             const script = document.createElement('script');
             script.async = true;
-            // *** ИСПРАВЛЕНО: правильный URL виджета Telegram ***
+            // ИСПРАВЛЕНО: правильный URL виджета
             script.src = "https://telegram.org/js/telegram-widget.js?22";
             script.setAttribute('data-telegram-login', BOT_NAME);
             script.setAttribute('data-size', 'large');
             script.setAttribute('data-onauth', 'onTelegramAuth(user)');
             script.setAttribute('data-request-access', 'write');
             
-            // Обработка ошибки загрузки виджета
             script.onerror = function() {
-                console.error('Не удалось загрузить виджет Telegram. Проверьте, что домен fedlak.github.io добавлен в BotFather для бота @Fedlak_bot.');
-                container.innerHTML = '<p style="color:red;">Ошибка загрузки виджета. Проверьте настройки домена в BotFather.</p>';
+                console.error('❌ Не удалось загрузить виджет Telegram. Проверьте домен в BotFather.');
+                container.innerHTML = '<p style="color:red;">Ошибка загрузки виджета. Убедитесь, что домен fedlak.github.io добавлен в BotFather для бота @Fedlak_bot.</p>';
             };
             
             container.appendChild(script);
-            console.log("Запрос виджета Telegram отправлен");
+            console.log("📡 Запрос виджета Telegram отправлен");
         }
 
+        // Глобальная функция обратного вызова (обязательно в window)
+        window.onTelegramAuth = async function(user) {
+            console.log("🔑 Авторизация Telegram:", user);
+            currentUser = user; // сохраняем для последующей загрузки
+            
+            document.getElementById('login-block').style.display = 'none';
+            document.getElementById('status-box').style.display = 'block';
+            document.getElementById('upload-section').style.display = 'block';
+            document.getElementById('user-info').innerHTML = `🌀 Агент: <b>${user.first_name || 'Unknown'}</b> <span class="inline-tag">∆Ⓐ⌀</span>`;
+            
+            await checkUserInDB(user);
+        };
+
+        // ================= РАБОТА С БАЗОЙ SUPABASE =================
         async function checkUserInDB(user) {
             const { data, error } = await supabaseClient
                 .from('profiles')
@@ -188,26 +344,104 @@
 
             if (error && error.code === 'PGRST116') {
                 // Пользователь не найден, создаем запись
-                const { data: newUser } = await supabaseClient
+                const { data: newUser, error: insertError } = await supabaseClient
                     .from('profiles')
-                    .insert([{ id: user.id, username: user.username }])
-                    .select().single();
-                updateUI(newUser);
+                    .insert([{ 
+                        id: user.id, 
+                        username: user.username || 'user_' + user.id,
+                        stars_balance: 0,
+                        crypto_balance: 0
+                    }])
+                    .select()
+                    .single();
+                
+                if (!insertError) updateUI(newUser);
+                else console.error('Ошибка создания профиля:', insertError);
             } else if (!error) {
                 updateUI(data);
             } else {
-                console.error('Ошибка проверки пользователя в БД:', error);
+                console.error('Ошибка проверки пользователя:', error);
             }
         }
 
         function updateUI(profile) {
             if (!profile) return;
-            const isPremium = profile.crypto_balance > 0;
+            const isPremium = (profile.crypto_balance || 0) > 0;
             document.getElementById('balance-info').innerHTML = `
-                <p>Режим: <span style="color:var(--accent)">${isPremium ? "🚀 ПРЕМИУМ" : "🛡️ СТАНДАРТ"}</span></p>
-                <p>Звезды: ${profile.stars_balance || 0} | Крипто: ${profile.crypto_balance || 0} USDT</p>
+                <p>⚡ Режим: <span style="color:var(--accent); font-weight: bold;">${isPremium ? "🚀 ПРЕМИУМ" : "🛡️ СТАНДАРТ"}</span></p>
+                <p>⭐ Звезды: ${profile.stars_balance || 0} &nbsp;|&nbsp; 💎 Крипто: ${profile.crypto_balance || 0} USDT</p>
+                <p style="font-size:0.7rem; margin-top:8px; opacity:0.5;">∆Ⓐ⌀ verified</p>
             `;
         }
+
+        // ================= ЗАГРУЗКА ФАЙЛА И ЗАПУСК АНАЛИЗА =================
+        window.startAnalysis = async function() {
+            const fileInput = document.getElementById('appFile');
+            const file = fileInput.files[0];
+            const btn = document.getElementById('analyzeBtn');
+            
+            if (!file) {
+                alert('⚠️ Выберите файл для анализа');
+                return;
+            }
+            
+            if (!currentUser || !currentUser.id) {
+                alert('❌ Пользователь не авторизован. Обновите страницу и войдите заново.');
+                return;
+            }
+
+            // Блокируем кнопку и показываем индикатор
+            btn.disabled = true;
+            btn.innerHTML = '<span class="loader"></span> АНАЛИЗ...';
+            
+            try {
+                const userId = currentUser.id;
+                // Уникальное имя файла: user_id/timestamp_filename
+                const filePath = `${userId}/${Date.now()}_${file.name.replace(/[^a-zA-Z0-9.-]/g, '_')}`;
+                
+                console.log(`📤 Загрузка файла в Storage: ${filePath}`);
+                
+                // 1. Загрузка в Supabase Storage (bucket должен быть создан заранее, см. инструкцию)
+                const { data: uploadData, error: uploadError } = await supabaseClient.storage
+                    .from('user-files')
+                    .upload(filePath, file, {
+                        cacheControl: '3600',
+                        upsert: false
+                    });
+                
+                if (uploadError) {
+                    console.error('Ошибка загрузки:', uploadError);
+                    throw new Error(`Ошибка загрузки: ${uploadError.message}`);
+                }
+                
+                console.log('✅ Файл загружен:', uploadData);
+                
+                // 2. Вызов Edge Function для запуска GitHub Actions
+                // Убедитесь, что функция 'trigger-analysis' развернута в Supabase
+                const { data: funcData, error: funcError } = await supabaseClient.functions.invoke('trigger-analysis', {
+                    body: { 
+                        userId: userId, 
+                        filePath: filePath, 
+                        fileName: file.name 
+                    }
+                });
+                
+                if (funcError) {
+                    console.error('Ошибка вызова функции:', funcError);
+                    throw new Error(`Ошибка запуска анализа: ${funcError.message}`);
+                }
+                
+                alert('✅ Анализ запущен! Результат придёт в Telegram.');
+                fileInput.value = ''; // очистка поля
+                
+            } catch (error) {
+                console.error('❌ Ошибка:', error);
+                alert(`❌ Ошибка: ${error.message}`);
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = '▶ ЗАПУСТИТЬ АНАЛИЗ';
+            }
+        };
     </script>
 </body>
 </html>
