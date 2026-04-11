@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Движение Последних | AI OS Dev</title>
+    <script src="https://jsdelivr.net"></script>
+    <style>
+        :root {
+            --bg: #0a0a0a;
+            --accent: #00ff41; /* Цвет терминала "Матрицы" */
+            --text: #e0e0e0;
+            --card: #1a1a1a;
+        }
+        body {
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'Courier New', Courier, monospace;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+            margin: 0;
+        }
+        .header {
+            text-align: center;
+            margin-bottom: 40px;
+            border-bottom: 1px solid var(--accent);
+            padding-bottom: 10px;
+        }
+        h1 { color: var(--accent); letter-spacing: 3px; }
+        .container {
+            background: var(--card);
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 0 20px rgba(0, 255, 65, 0.1);
+            width: 100%;
+            max-width: 500px;
+            text-align: center;
+        }
+        .status-box {
+            margin: 20px 0;
+            padding: 15px;
+            border: 1px dashed var(--accent);
+            display: none; /* Скрыто до авторизации */
+        }
+        .upload-section {
+            margin-top: 20px;
+            display: none;
+        }
+        input[type="file"] {
+            margin-bottom: 20px;
+            color: var(--accent);
+        }
+        .btn {
+            background: transparent;
+            border: 1px solid var(--accent);
+            color: var(--accent);
+            padding: 10px 20px;
+            cursor: pointer;
+            transition: 0.3s;
+        }
+        .btn:hover {
+            background: var(--accent);
+            color: black;
+        }
+        .manifest {
+            margin-top: 50px;
+            font-size: 0.8em;
+            max-width: 600px;
+            opacity: 0.6;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <h1>ДВИЖЕНИЕ ПОСЛЕДНИХ</h1>
+        <p>Модификация ПО | Разработка ОС | AI Agent</p>
+    </div>
+
+    <div class="container">
+        <!-- Блок входа -->
+        <div id="login-block">
+            <p>Для доступа к ресурсам ИИ необходимо авторизоваться:</p>
+            <div id="telegram-login-container"></div>
+        </div>
+
+        <!-- Блок статуса пользователя -->
+        <div id="status-box" class="status-box">
+            <div id="user-info"></div>
+            <hr style="border-color: #333;">
+            <div id="balance-info"></div>
+        </div>
+
+        <!-- Блок загрузки -->
+        <div id="upload-section" class="upload-section">
+            <h3>Загрузить приложение на доработку</h3>
+            <input type="file" id="appFile">
+            <br>
+            <button class="btn" onclick="startAnalysis()">ЗАПУСТИТЬ АНАЛИЗ</button>
+        </div>
+    </div>
+
+    <div class="manifest">
+        <p>>_ МАНИФЕСТ: Мы не первые, мы последние. Те, кто дорабатывает мир до идеала. Наш ИИ не просто пишет код, он эволюционирует приложения под любые задачи.</p>
+    </div>
+
+    <script>
+        // 1. НАСТРОЙКИ (ЗАМЕНИ НА СВОИ)
+        const SUPABASE_URL = 'https://wopzgckzmrouerlabmfs.supabase.co';
+        const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndvcHpnY2t6bXJvdWVybGFibWZzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU3NTA4MzgsImV4cCI6MjA5MTMyNjgzOH0.3tzRzrUFylKftzuaY74f8PpL3lchwOrGfA6-zCElrVU';
+        const BOT_NAME = '@Fedlak_bot';
+
+        const supabase = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+        // 2. Инициализация виджета Telegram
+        const loginContainer = document.getElementById('telegram-login-container');
+        const script = document.createElement('script');
+        script.async = true;
+        script.src = "https://telegram.org";
+        script.setAttribute('data-telegram-login', BOT_NAME);
+        script.setAttribute('data-size', 'large');
+        script.setAttribute('data-onauth', 'onTelegramAuth(user)');
+        script.setAttribute('data-request-access', 'write');
+        loginContainer.appendChild(script);
+
+        // 3. Обработка входа
+        async function onTelegramAuth(user) {
+            document.getElementById('login-block').style.display = 'none';
+            document.getElementById('status-box').style.display = 'block';
+            document.getElementById('upload-section').style.display = 'block';
+
+            document.getElementById('user-info').innerHTML = `Агент: <b>${user.first_name}</b> (@${user.username})`;
+            
+            checkUserInDB(user);
+        }
+
+        // 4. Работа с Supabase
+        async function checkUserInDB(user) {
+            let { data: profile, error } = await supabase
+                .from('profiles')
+                .select('*')
+                .eq('id', user.id)
+                .single();
+
+            if (error && error.code === 'PGRST116') {
+                // Создаем профиль, если его нет
+                const { data } = await supabase
+                    .from('profiles')
+                    .insert([{ id: user.id, username: user.username }])
+                    .select().single();
+                profile = data;
+            }
+
+            updateUI(profile);
+        }
+
+        function updateUI(profile) {
+            const mode = profile.crypto_balance > 0 ? "🚀 ПРЕМИУМ (Крипто)" : "🛡️ СТАНДАРТ (Звезды)";
+            document.getElementById('balance-info').innerHTML = `
+                <p>Режим: <span style="color:var(--accent)">${mode}</span></p>
+                <p>Звезды: ${profile.stars_balance} | Крипто: ${profile.crypto_balance} USDT</p>
+            `;
+        }
+
+        // 5. Запуск анализа (связь с GitHub)
+        function startAnalysis() {
+            const fileInput = document.getElementById('appFile');
+            if (!fileInput.files[0]) return alert("Сначала выбери файл!");
+            
+            alert("Файл принят. Сигнал отправлен в GitHub Actions...");
+            // Здесь будет функция вызова GitHub API
+        }
+    </script>
+</body>
+</html>
