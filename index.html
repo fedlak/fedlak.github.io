@@ -4,7 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Движение Последних | AI OS Dev</title>
-    <script src="https://unpkg.com"></script>
+    <!-- Исправленная загрузка Supabase -->
+    <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
     <style>
         :root {
             --bg: #0a0a0a;
@@ -114,27 +115,26 @@
 
         let supabaseClient;
 
-    // Используем стандартную проверку загрузки
-    window.addEventListener('load', function() {
-        console.log("Страница загружена. Проверяем библиотеку...");
-        
-        // Проверяем, загрузилась ли библиотека под любым из возможных имен
-        const lib = window.supabase || supabase;
-        
-        if (!lib) {
-            console.error("Критическая ошибка: Библиотека Supabase не загрузилась!");
-            alert("Ошибка сети: не удалось загрузить базу данных. Попробуйте обновить страницу.");
-            return;
-        }
+        window.addEventListener('load', function() {
+            console.log("Страница загружена. Проверяем библиотеку...");
+            
+            // Проверяем наличие библиотеки Supabase
+            const lib = window.supabase; // После корректной загрузки доступна как window.supabase
+            
+            if (!lib) {
+                console.error("Критическая ошибка: Библиотека Supabase не загрузилась!");
+                alert("Ошибка сети: не удалось загрузить базу данных. Попробуйте обновить страницу.");
+                return;
+            }
 
-        try {
-            supabaseClient = lib.createClient(SUPABASE_URL, SUPABASE_KEY);
-            console.log("✅ Supabase успешно инициализирован");
-            renderTelegramWidget();
-        } catch (e) {
-            console.error("Ошибка инициализации клиента:", e);
-        }
-    });
+            try {
+                supabaseClient = lib.createClient(SUPABASE_URL, SUPABASE_KEY);
+                console.log("✅ Supabase успешно инициализирован");
+                renderTelegramWidget();
+            } catch (e) {
+                console.error("Ошибка инициализации клиента:", e);
+            }
+        });
 
     function renderTelegramWidget() {
         const container = document.getElementById('telegram-login-container');
