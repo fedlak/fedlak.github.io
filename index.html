@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Движение Последних | AI OS Dev</title>
-    <script src="https://jsdelivr.net" defer></script>
+    <script src="https://unpkg.com"></script>
     <style>
         :root {
             --bg: #0a0a0a;
@@ -114,15 +114,27 @@
 
         let supabaseClient;
 
-    // Ждем полной загрузки страницы и библиотек
-    window.onload = () => {
-        // Инициализируем клиент Supabase под другим именем
-        supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-        console.log("Supabase готов");
+    // Используем стандартную проверку загрузки
+    window.addEventListener('load', function() {
+        console.log("Страница загружена. Проверяем библиотеку...");
+        
+        // Проверяем, загрузилась ли библиотека под любым из возможных имен
+        const lib = window.supabase || supabase;
+        
+        if (!lib) {
+            console.error("Критическая ошибка: Библиотека Supabase не загрузилась!");
+            alert("Ошибка сети: не удалось загрузить базу данных. Попробуйте обновить страницу.");
+            return;
+        }
 
-        // Только теперь создаем виджет Telegram
-        renderTelegramWidget();
-    };
+        try {
+            supabaseClient = lib.createClient(SUPABASE_URL, SUPABASE_KEY);
+            console.log("✅ Supabase успешно инициализирован");
+            renderTelegramWidget();
+        } catch (e) {
+            console.error("Ошибка инициализации клиента:", e);
+        }
+    });
 
     function renderTelegramWidget() {
         const container = document.getElementById('telegram-login-container');
@@ -134,10 +146,11 @@
         script.setAttribute('data-onauth', 'onTelegramAuth(user)');
         script.setAttribute('data-request-access', 'write');
         container.appendChild(script);
+        console.log("Запрос виджета Telegram отправлен");
     }
 
-    // Обработка входа (вызывается виджетом)
     async function onTelegramAuth(user) {
+        console.log("Авторизация получена:", user);
         document.getElementById('login-block').style.display = 'none';
         document.getElementById('status-box').style.display = 'block';
         document.getElementById('upload-section').style.display = 'block';
@@ -146,35 +159,31 @@
         checkUserInDB(user);
     }
 
-    // Работа с базой (используем supabaseClient)
     async function checkUserInDB(user) {
-        let { data: profile, error } = await supabaseClient
+        const { data, error } = await supabaseClient
             .from('profiles')
             .select('*')
             .eq('id', user.id)
             .single();
 
         if (error && error.code === 'PGRST116') {
-            const { data } = await supabaseClient
+            const { data: newUser } = await supabaseClient
                 .from('profiles')
                 .insert([{ id: user.id, username: user.username }])
                 .select().single();
-            profile = data;
+            updateUI(newUser);
+        } else {
+            updateUI(data);
         }
-        updateUI(profile);
     }
 
     function updateUI(profile) {
-        const mode = profile.crypto_balance > 0 ? "🚀 ПРЕМИУМ" : "🛡️ СТАНДАРТ";
+        if (!profile) return;
+        const isPremium = profile.crypto_balance > 0;
         document.getElementById('balance-info').innerHTML = `
-            <p>Режим: <span style="color:var(--accent)">${mode}</span></p>
-            <p>Звезды: ${profile.stars_balance} | Крипто: ${profile.crypto_balance} USDT</p>
+            <p>Режим: <span style="color:var(--accent)">${isPremium ? "🚀 ПРЕМИУМ" : "🛡️ СТАНДАРТ"}</span></p>
+            <p>Звезды: ${profile.stars_balance || 0} | Крипто: ${profile.crypto_balance || 0} USDT</p>
         `;
     }
+</script>
 
-    function startAnalysis() {
-        alert("Сигнал отправлен в GitHub Actions...");
-    }
-    </script>
-</body>
-</html>
