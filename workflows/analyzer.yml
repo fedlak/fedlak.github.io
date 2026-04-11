@@ -1,0 +1,67 @@
+name: AI App Analyzer & Patcher
+
+on:
+  repository_dispatch:
+    types: [start_analysis] # Сигнал с твоего сайта
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest # Бесплатный сервер GitHub
+    
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: Install dependencies
+        run: |
+          pip install supabase groq-client requests
+
+      - name: Run AI Agent Logic
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          USER_ID: ${{ github.event.client_payload.user_id }}
+          FILE_URL: ${{ github.event.client_payload.file_url }}
+        run: |
+          python - <<EOF
+          import os
+          from supabase import create_client
+          from groq import Groq
+
+          # 1. Инициализация
+          supabase = create_client(os.getenv("SUPABASE_URL"), os.getenv("SUPABASE_KEY"))
+          client = Groq(api_key=os.getenv("GROQ_API_KEY"))
+          user_id = os.getenv("USER_ID")
+
+          # 2. Проверка баланса и выбор модели
+          user = supabase.table("profiles").select("*").eq("id", user_id).single().execute()
+          
+          if user.data['crypto_balance'] > 0:
+              model = "llama3-70b-8192" # Мощная модель для Премиума
+              print(f"🚀 Запуск в режиме PREMIUM для {user_id}")
+          else:
+              model = "llama3-8b-8192" # Обычная модель
+              print(f"🛡️ Запуск в режиме STANDARD для {user_id}")
+
+          # 3. Запрос к ИИ (Имитация анализа структуры)
+          # В реальности здесь будет код скачивания файла и извлечения метаданных
+          prompt = f"Проанализируй запрос на модификацию приложения. Тип: {os.getenv('FILE_URL')}. Напиши план доработки."
+          
+          chat_completion = client.chat.completions.create(
+              messages=[{"role": "user", "content": prompt}],
+              model=model,
+          )
+
+          print("--- ОТЧЕТ ИИ ---")
+          print(chat_completion.choices[0].message.content)
+          
+          # 4. Сохранение в память Supabase (чтобы не тратить токены в будущем)
+          # supabase.table("ai_memory").insert({...}).execute()
+          EOF
+
