@@ -2,11 +2,11 @@ name: AI App Analyzer & Patcher
 
 on:
   repository_dispatch:
-    types: [start_analysis] # Сигнал с твоего сайта
+    types: [start_analysis]
 
 jobs:
   analyze:
-    runs-on: ubuntu-latest # Бесплатный сервер GitHub
+    runs-on: ubuntu-latest
     
     steps:
       - name: Checkout Code
@@ -19,49 +19,121 @@ jobs:
 
       - name: Install dependencies
         run: |
-          pip install supabase groq-client requests
+          pip install --quiet supabase groq requests
 
-      - name: Run AI Agent Logic
+      - name:  Run AI Agent Logic
         env:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
           USER_ID: ${{ github.event.client_payload.user_id }}
-          FILE_URL: ${{ github.event.client_payload.file_url }}
+          FILE_PATH: ${{ github.event.client_payload.file_path }}
+          FILE_NAME: ${{ github.event.client_payload.file_name }}
         run: |
-          python - <<EOF
-          import os
-          from supabase import create_client
+          python - <<'EOF'
+          import os, sys, tempfile, requests, json
+          from supabase import create_client, Client
           from groq import Groq
 
-          # 1. Инициализация
-          supabase = create_client(os.getenv("SUPABASE_URL"), os.getenv("SUPABASE_KEY"))
-          client = Groq(api_key=os.getenv("GROQ_API_KEY"))
+          # === Инициализация ===
+          supabase: Client = create_client(
+              os.getenv("SUPABASE_URL"),
+              os.getenv("SUPABASE_SERVICE_ROLE_KEY")
+          )
+          groq_client = Groq(api_key=os.getenv("GROQ_API_KEY"))
+          
           user_id = os.getenv("USER_ID")
+          file_path = os.getenv("FILE_PATH")
+          file_name = os.getenv("FILE_NAME")
+          bot_token = os.getenv("BOT_TOKEN")
 
-          # 2. Проверка баланса и выбор модели
-          user = supabase.table("profiles").select("*").eq("id", user_id).single().execute()
+          print(f" Обработка файла: {file_name} от пользователя {user_id}")
+
+          # === 1. Скачивание файла из Supabase Storage ===
+          storage_url = f"{os.getenv('SUPABASE_URL')}/storage/v1/object/{file_path}"
+          headers = {"Authorization": f"Bearer {os.getenv('SUPABASE_SERVICE_ROLE_KEY')}"}
           
-          if user.data['crypto_balance'] > 0:
-              model = "llama3-70b-8192" # Мощная модель для Премиума
-              print(f"🚀 Запуск в режиме PREMIUM для {user_id}")
+          response = requests.get(storage_url, headers=headers)
+          if response.status_code != 200:
+              print(f" Ошибка скачивания: {response.status_code}")
+              sys.exit(1)
+          
+          with tempfile.NamedTemporaryFile(delete=False, suffix='_' + file_name) as tmp:
+              tmp.write(response.content)
+              local_path = tmp.name
+          print(f" Файл сохранён: {local_path} ({len(response.content)} байт)")
+
+          # === 2. Анализ типа файла (упрощённо) ===
+          # В будущем можно добавить детектор MIME или дизассемблер
+          with open(local_path, 'rb') as f:
+              first_bytes = f.read(100)
+          
+          file_info = f"Имя: {file_name}, Размер: {len(response.content)} байт, Первые байты: {first_bytes[:50]}"
+          print(f" Информация о файле: {file_info}")
+
+          # === 3. Проверка баланса и выбор модели ===
+          user_resp = supabase.table("profiles").select("*").eq("id", user_id).single().execute()
+          user_data = user_resp.data
+          
+          if user_data and user_data.get('crypto_balance', 0) > 0:
+              model = "llama3-70b-8192"
+              mode = " PREMIUM"
           else:
-              model = "llama3-8b-8192" # Обычная модель
-              print(f"🛡️ Запуск в режиме STANDARD для {user_id}")
-
-          # 3. Запрос к ИИ (Имитация анализа структуры)
-          # В реальности здесь будет код скачивания файла и извлечения метаданных
-          prompt = f"Проанализируй запрос на модификацию приложения. Тип: {os.getenv('FILE_URL')}. Напиши план доработки."
+              model = "llama3-8b-8192"
+              mode = "🛡️ STANDARD"
           
-          chat_completion = client.chat.completions.create(
+          print(f"{mode} | Модель: {model}")
+
+          # === 4. Запрос к Groq (анализ файла) ===
+          prompt = f"""
+          Ты — эксперт по модификации ПО. Пользователь загрузил файл: {file_name}.
+          Информация о файле: {file_info}.
+          
+          Проанализируй, что это за файл, можно ли его улучшить или модифицировать.
+          Предложи конкретный план доработки или оптимизации.
+          Если файл не является исполняемым или известным форматом, предложи идеи по его преобразованию.
+          Ответ напиши на русском языке, чётко и по делу.
+          """
+
+          chat_completion = groq_client.chat.completions.create(
               messages=[{"role": "user", "content": prompt}],
               model=model,
+              temperature=0.7,
+              max_tokens=1024,
           )
+          ai_response = chat_completion.choices[0].message.content
+          print(" Ответ ИИ:")
+          print(ai_response)
 
-          print("--- ОТЧЕТ ИИ ---")
-          print(chat_completion.choices[0].message.content)
-          
-          # 4. Сохранение в память Supabase (чтобы не тратить токены в будущем)
-          # supabase.table("ai_memory").insert({...}).execute()
+          # === 5. Сохранение в ai_memory ===
+          memory_entry = {
+              "user_id": user_id,
+              "file_name": file_name,
+              "file_path": file_path,
+              "analysis_result": ai_response,
+              "model_used": model,
+              "created_at": "now()"
+          }
+          supabase.table("ai_memory").insert(memory_entry).execute()
+          print(" Результат сохранён в ai_memory")
+
+          # === 6. Отправка уведомления в Telegram ===
+          if bot_token and user_data:
+              tg_id = user_data.get('id')  # Telegram user ID совпадает с profiles.id
+              # Обрезаем длинный ответ для сообщения
+              short_msg = ai_response[:500] + ("..." if len(ai_response) > 500 else "")
+              message = f" *Анализ завершён!*\n\nФайл: `{file_name}`\nРежим: {mode}\n\n{short_msg}"
+              
+              url = f"https://api.telegram.org/bot{bot_token}/sendMessage"
+              payload = {
+                  "chat_id": tg_id,
+                  "text": message,
+                  "parse_mode": "Markdown"
+              }
+              requests.post(url, json=payload)
+              print(" Уведомление отправлено пользователю")
+
+          # === 7. Очистка ===
+          os.unlink(local_path)
           EOF
-
