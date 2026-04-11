@@ -115,11 +115,28 @@
 
         let supabaseClient;
 
+        // *** ВАЖНО: Функция обратного вызова должна быть глобальной ***
+        window.onTelegramAuth = async function(user) {
+            console.log("Авторизация получена:", user);
+            document.getElementById('login-block').style.display = 'none';
+            document.getElementById('status-box').style.display = 'block';
+            document.getElementById('upload-section').style.display = 'block';
+            document.getElementById('user-info').innerHTML = `Агент: <b>${user.first_name}</b>`;
+            
+            await checkUserInDB(user);
+        };
+
+        // Заглушка для кнопки анализа, чтобы не было ошибки в консоли
+        window.startAnalysis = function() {
+            alert('Анализ запущен (функция в разработке)');
+            // Здесь будет логика обработки файла
+        };
+
         window.addEventListener('load', function() {
             console.log("Страница загружена. Проверяем библиотеку...");
             
             // Проверяем наличие библиотеки Supabase
-            const lib = window.supabase; // После корректной загрузки доступна как window.supabase
+            const lib = window.supabase;
             
             if (!lib) {
                 console.error("Критическая ошибка: Библиотека Supabase не загрузилась!");
@@ -136,54 +153,61 @@
             }
         });
 
-    function renderTelegramWidget() {
-        const container = document.getElementById('telegram-login-container');
-        const script = document.createElement('script');
-        script.async = true;
-        script.src = "https://telegram.org";
-        script.setAttribute('data-telegram-login', BOT_NAME);
-        script.setAttribute('data-size', 'large');
-        script.setAttribute('data-onauth', 'onTelegramAuth(user)');
-        script.setAttribute('data-request-access', 'write');
-        container.appendChild(script);
-        console.log("Запрос виджета Telegram отправлен");
-    }
-
-    async function onTelegramAuth(user) {
-        console.log("Авторизация получена:", user);
-        document.getElementById('login-block').style.display = 'none';
-        document.getElementById('status-box').style.display = 'block';
-        document.getElementById('upload-section').style.display = 'block';
-        document.getElementById('user-info').innerHTML = `Агент: <b>${user.first_name}</b>`;
-        
-        checkUserInDB(user);
-    }
-
-    async function checkUserInDB(user) {
-        const { data, error } = await supabaseClient
-            .from('profiles')
-            .select('*')
-            .eq('id', user.id)
-            .single();
-
-        if (error && error.code === 'PGRST116') {
-            const { data: newUser } = await supabaseClient
-                .from('profiles')
-                .insert([{ id: user.id, username: user.username }])
-                .select().single();
-            updateUI(newUser);
-        } else {
-            updateUI(data);
+        function renderTelegramWidget() {
+            const container = document.getElementById('telegram-login-container');
+            if (!container) return;
+            
+            // Очищаем контейнер от предыдущих попыток
+            container.innerHTML = '';
+            
+            const script = document.createElement('script');
+            script.async = true;
+            // *** ИСПРАВЛЕНО: правильный URL виджета Telegram ***
+            script.src = "https://telegram.org/js/telegram-widget.js?22";
+            script.setAttribute('data-telegram-login', BOT_NAME);
+            script.setAttribute('data-size', 'large');
+            script.setAttribute('data-onauth', 'onTelegramAuth(user)');
+            script.setAttribute('data-request-access', 'write');
+            
+            // Обработка ошибки загрузки виджета
+            script.onerror = function() {
+                console.error('Не удалось загрузить виджет Telegram. Проверьте, что домен fedlak.github.io добавлен в BotFather для бота @Fedlak_bot.');
+                container.innerHTML = '<p style="color:red;">Ошибка загрузки виджета. Проверьте настройки домена в BotFather.</p>';
+            };
+            
+            container.appendChild(script);
+            console.log("Запрос виджета Telegram отправлен");
         }
-    }
 
-    function updateUI(profile) {
-        if (!profile) return;
-        const isPremium = profile.crypto_balance > 0;
-        document.getElementById('balance-info').innerHTML = `
-            <p>Режим: <span style="color:var(--accent)">${isPremium ? "🚀 ПРЕМИУМ" : "🛡️ СТАНДАРТ"}</span></p>
-            <p>Звезды: ${profile.stars_balance || 0} | Крипто: ${profile.crypto_balance || 0} USDT</p>
-        `;
-    }
-</script>
+        async function checkUserInDB(user) {
+            const { data, error } = await supabaseClient
+                .from('profiles')
+                .select('*')
+                .eq('id', user.id)
+                .single();
 
+            if (error && error.code === 'PGRST116') {
+                // Пользователь не найден, создаем запись
+                const { data: newUser } = await supabaseClient
+                    .from('profiles')
+                    .insert([{ id: user.id, username: user.username }])
+                    .select().single();
+                updateUI(newUser);
+            } else if (!error) {
+                updateUI(data);
+            } else {
+                console.error('Ошибка проверки пользователя в БД:', error);
+            }
+        }
+
+        function updateUI(profile) {
+            if (!profile) return;
+            const isPremium = profile.crypto_balance > 0;
+            document.getElementById('balance-info').innerHTML = `
+                <p>Режим: <span style="color:var(--accent)">${isPremium ? "🚀 ПРЕМИУМ" : "🛡️ СТАНДАРТ"}</span></p>
+                <p>Звезды: ${profile.stars_balance || 0} | Крипто: ${profile.crypto_balance || 0} USDT</p>
+            `;
+        }
+    </script>
+</body>
+</html>
