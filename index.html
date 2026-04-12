@@ -290,55 +290,57 @@
     }
 
     async function handleSupabaseSession(session) {
-        if (!session) return;
-        const user = session.user;
-        currentUser = user;
-        console.log('handleSupabaseSession для:', user.email || user.id);
+    if (!session) return;
+    const user = session.user;
+    currentUser = user;
+    console.log('User ID:', user.id);
+    console.log('handleSupabaseSession для:', user.email || user.id);
 
-        let { data: profile, error } = await supabaseClient
+    let { data: profile, error } = await supabaseClient
+        .from('profiles')
+        .select('*')
+        .eq('id', user.id)
+        .maybeSingle();
+
+    if (error) {
+        console.error('Ошибка получения профиля:', error);
+        alert('Ошибка базы данных: ' + error.message);
+        return;
+    }
+
+    if (!profile) {
+        console.log('Создаём новый профиль');
+        const { data: newProfile, error: createError } = await supabaseClient
             .from('profiles')
-            .select('*')
-            .eq('id', user.id)
-            .maybeSingle();
+            .insert([{ 
+                id: user.id,
+                username: user.email || user.user_metadata?.full_name || 'user',
+                avatar_url: user.user_metadata?.avatar_url
+            }])
+            .select()
+            .single();
 
-        if (error) {
-            console.error('Ошибка получения профиля:', error);
-            alert('Ошибка базы данных: ' + error.message);
+        if (createError) {
+            console.error('Ошибка создания профиля:', createError);
+            alert('Не удалось создать профиль: ' + createError.message);
             return;
         }
-
-        if (!profile) {
-            console.log('Создаём новый профиль');
-            const { data: newProfile, error: createError } = await supabaseClient
-                .from('profiles')
-                .insert([{ 
-                    id: user.id,
-                    username: user.email || user.user_metadata?.full_name || 'user',
-                    avatar_url: user.user_metadata?.avatar_url
-                }])
-                .select()
-                .single();
-
-            if (createError) {
-                console.error('Ошибка создания профиля:', createError);
-                alert('Не удалось создать профиль: ' + createError.message);
-                return;
-            }
-            profile = newProfile;
-        }
-
-        currentProfile = profile;
-        document.getElementById('login-block').style.display = 'none';
-        document.getElementById('status-box').style.display = 'block';
-        document.getElementById('upload-section').style.display = 'block';
-        document.getElementById('user-info').innerHTML = `Агент: <b>${profile.username || user.email || 'Агент'}</b> <span class="inline-tag">∆Ⓐ⌀</span>`;
-        
-        const isPremium = (profile.crypto_balance || 0) > 0;
-        document.getElementById('balance-info').innerHTML = `
-            <p>Режим: <span style="color:var(--accent); font-weight: bold;">${isPremium ? 'PREMIUM' : 'STANDARD'}</span></p>
-            <p>Звезды: ${profile.stars_balance || 0} | Крипто: ${profile.crypto_balance || 0} USDT</p>
-        `;
+        profile = newProfile;
     }
+
+    currentProfile = profile;
+    document.getElementById('login-block').style.display = 'none';
+    document.getElementById('status-box').style.display = 'block';
+    document.getElementById('upload-section').style.display = 'block';
+    document.getElementById('user-info').innerHTML = `Агент: <b>${profile.username || user.email || 'Агент'}</b> <span class="inline-tag">∆Ⓐ⌀</span>`;
+    
+    const isPremium = (profile.crypto_balance || 0) > 0;
+    document.getElementById('balance-info').innerHTML = `
+        <p>Режим: <span style="color:var(--accent); font-weight: bold;">${isPremium ? 'PREMIUM' : 'STANDARD'}</span></p>
+        <p>Звезды: ${profile.stars_balance || 0} | Крипто: ${profile.crypto_balance || 0} USDT</p>
+    `;
+    }
+    
 
     function setupAuthForms() {
         document.getElementById('switch-to-email').onclick = () => {
