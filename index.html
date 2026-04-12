@@ -4,9 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>ДВИЖЕНИЕ ПОСЛЕДНИХ | AI OS Dev</title>
-    <!-- Supabase -->
     <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
-    <!-- Google API для Picker -->
     <script src="https://apis.google.com/js/api.js"></script>
     <style>
         :root {
@@ -96,7 +94,7 @@
         .upload-section {
             margin-top: 25px; display: none;
         }
-        input, button, textarea { font-family: inherit; }
+        input, button, textarea, select { font-family: inherit; }
         input[type="file"] {
             margin-bottom: 25px; color: var(--text);
             background: #1e1e1e; border: 2px solid #333;
@@ -172,6 +170,7 @@
         .switch-buttons {
             margin-bottom: 20px; border-bottom: 1px dashed #333;
             display: flex; gap: 10px; justify-content: center;
+            flex-wrap: wrap;
         }
         .switch-btn {
             background: transparent; border: 1px solid var(--accent);
@@ -211,7 +210,6 @@
 </div>
 
 <div class="container">
-    <!-- Блок авторизации -->
     <div id="login-block">
         <p>ДОСТУП К РЕСУРСАМ ТОЛЬКО ПОСЛЕ АВТОРИЗАЦИИ</p>
         <div class="switch-buttons">
@@ -237,18 +235,31 @@
         <p style="font-size: 0.7rem; margin-top: 15px; opacity: 0.5;">∆Ⓐ⌀ secure layer</p>
     </div>
 
-    <!-- Статус пользователя -->
     <div id="status-box" class="status-box" style="display:none;">
         <div id="user-info"></div>
         <hr>
         <div id="balance-info"></div>
     </div>
 
-    <!-- Загрузка файла -->
     <div id="upload-section" class="upload-section" style="display:none;">
         <h3 style="letter-spacing: 3px; color: var(--red);">ЗАГРУЗИТЬ ПРИЛОЖЕНИЕ</h3>
         <textarea id="user-query" placeholder="Опишите, что нужно сделать с файлом..." rows="3" class="auth-input"></textarea>
         
+        <div style="margin: 15px 0; text-align: left;">
+            <label style="display: block; margin-bottom: 5px; color: var(--accent);">Выходной формат:</label>
+            <select id="output-format-select" class="auth-input" style="margin-bottom: 5px;">
+                <option value="same">Как исходный</option>
+                <option value="apk">APK (Android)</option>
+                <option value="exe">EXE (Windows)</option>
+                <option value="deb">DEB (Debian)</option>
+                <option value="zip">ZIP архив</option>
+                <option value="txt">Текстовый файл (TXT)</option>
+                <option value="pdf">PDF документ</option>
+                <option value="other">Другой...</option>
+            </select>
+            <input type="text" id="output-format-custom" placeholder="Введите свой формат" class="auth-input" style="display: none;">
+        </div>
+
         <div class="switch-buttons">
             <button id="switch-to-local" class="switch-btn">С УСТРОЙСТВА</button>
             <button id="switch-to-gdrive" class="switch-btn">С GOOGLE ДИСКА</button>
@@ -278,43 +289,35 @@
 </div>
 
 <script>
-    // ==================== КОНФИГУРАЦИЯ ====================
     const SUPABASE_URL = 'https://wopzgckzmrouerlabmfs.supabase.co';
     const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndvcHpnY2t6bXJvdWVybGFibWZzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU3NTA4MzgsImV4cCI6MjA5MTMyNjgzOH0.3tzRzrUFylKftzuaY74f8PpL3lchwOrGfA6-zCElrVU';
     const BOT_NAME = 'Fedlak_bot';
     const SITE_URL = 'https://fedlak.github.io';
-    
-    // Google OAuth и Picker
-    const GOOGLE_CLIENT_ID = 'ТВОЙ_GOOGLE_CLIENT_ID'; // Замени на свой!
-    const GOOGLE_API_KEY = 'ТВОЙ_GOOGLE_API_KEY';     // Замени на свой!
-    const GOOGLE_SCOPE = 'https://www.googleapis.com/auth/drive.readonly';
+    const GOOGLE_CLIENT_ID = 'YOUR_GOOGLE_CLIENT_ID';
+    const GOOGLE_API_KEY = 'YOUR_GOOGLE_API_KEY';
+    const GOOGLE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 
     let supabaseClient;
     let currentProfile = null;
     let currentUser = null;
     let lastSignUpEmail = '';
-    let uploadMethod = 'local'; // 'local' или 'gdrive'
+    let uploadMethod = 'local';
     let selectedGoogleFile = null;
+    let googleRefreshToken = null;
 
-    // ==================== ИНИЦИАЛИЗАЦИЯ ====================
     window.addEventListener('load', async () => {
         const lib = window.supabase;
         if (!lib) return alert('Библиотека Supabase не загружена');
         supabaseClient = lib.createClient(SUPABASE_URL, SUPABASE_KEY);
 
-        // Проверка сессии при загрузке
         const { data: { session } } = await supabaseClient.auth.getSession();
         if (session) {
-            console.log('Сессия найдена при загрузке:', session.user.email);
             await handleSupabaseSession(session);
         } else {
-            console.log('Сессия отсутствует');
             showLoginForm();
         }
 
-        // Подписка на изменения авторизации
         supabaseClient.auth.onAuthStateChange((event, newSession) => {
-            console.log('Auth state change:', event);
             if (event === 'SIGNED_IN' && newSession) {
                 handleSupabaseSession(newSession);
             } else if (event === 'SIGNED_OUT') {
@@ -322,7 +325,6 @@
             }
         });
 
-        // Загружаем Google API для Picker
         if (typeof gapi !== 'undefined') {
             gapi.load('client:picker', {
                 callback: async () => {
@@ -331,9 +333,8 @@
                             apiKey: GOOGLE_API_KEY,
                             discoveryDocs: ['https://www.googleapis.com/discovery/v1/apis/drive/v3/rest'],
                         });
-                        console.log('Google API client ready');
                     } catch (e) {
-                        console.warn('Google API init error (возможно, нет сети):', e);
+                        console.warn('Google API init error:', e);
                     }
                 },
                 onerror: () => console.error('Failed to load Google API')
@@ -351,12 +352,10 @@
         document.getElementById('upload-section').style.display = 'none';
     }
 
-    // ==================== ОБРАБОТКА СЕССИИ ====================
     async function handleSupabaseSession(session) {
         if (!session) return;
         const user = session.user;
         currentUser = user;
-        console.log('handleSupabaseSession для:', user.email || user.id);
 
         let { data: profile, error } = await supabaseClient
             .from('profiles')
@@ -366,12 +365,10 @@
 
         if (error) {
             console.error('Ошибка получения профиля:', error);
-            alert('Ошибка базы данных: ' + error.message);
             return;
         }
 
         if (!profile) {
-            console.log('Создаём новый профиль');
             const { data: newProfile, error: createError } = await supabaseClient
                 .from('profiles')
                 .insert([{ 
@@ -384,7 +381,6 @@
 
             if (createError) {
                 console.error('Ошибка создания профиля:', createError);
-                alert('Не удалось создать профиль: ' + createError.message);
                 return;
             }
             profile = newProfile;
@@ -403,7 +399,6 @@
         `;
     }
 
-    // ==================== ФОРМЫ АВТОРИЗАЦИИ ====================
     function setupAuthForms() {
         document.getElementById('switch-to-email').onclick = () => {
             document.getElementById('email-auth-form').style.display = 'block';
@@ -417,7 +412,10 @@
         document.getElementById('login-google').onclick = async () => {
             const { error } = await supabaseClient.auth.signInWithOAuth({
                 provider: 'google',
-                options: { redirectTo: SITE_URL }
+                options: { 
+                    redirectTo: SITE_URL,
+                    scopes: GOOGLE_SCOPE
+                }
             });
             if (error) alert('Ошибка Google: ' + error.message);
         };
@@ -468,7 +466,6 @@
         };
     }
 
-    // ==================== TELEGRAM WIDGET ====================
     function renderTelegramWidget() {
         const container = document.getElementById('telegram-login-container');
         if (!container) return;
@@ -494,7 +491,6 @@
 
         if (error) {
             console.error(error);
-            alert('Ошибка Telegram-профиля');
             return;
         }
 
@@ -508,10 +504,7 @@
                 }])
                 .select()
                 .single();
-            if (createError) {
-                alert('Ошибка создания профиля Telegram');
-                return;
-            }
+            if (createError) return;
             profile = newProfile;
         }
 
@@ -527,7 +520,6 @@
         `;
     };
 
-    // ==================== ФОРМЫ ЗАГРУЗКИ ====================
     function setupUploadForms() {
         document.getElementById('switch-to-local').onclick = () => {
             uploadMethod = 'local';
@@ -554,12 +546,18 @@
                     immediate: false
                 }, (authResult) => {
                     if (authResult && !authResult.error) {
+                        googleRefreshToken = authResult.refresh_token;
                         showPicker(authResult.access_token);
                     } else {
-                        alert('Ошибка авторизации Google: ' + (authResult?.error || 'неизвестная ошибка'));
+                        alert('Ошибка авторизации Google');
                     }
                 });
             }
+        };
+
+        document.getElementById('output-format-select').onchange = (e) => {
+            const customInput = document.getElementById('output-format-custom');
+            customInput.style.display = e.target.value === 'other' ? 'block' : 'none';
         };
     }
 
@@ -593,10 +591,13 @@
         return parseFloat((bytes / Math.pow(k, i)).toFixed(decimals)) + ' ' + sizes[i];
     }
 
-    // ==================== ЗАПУСК АНАЛИЗА ====================
     window.startAnalysis = async function() {
         const btn = document.getElementById('analyzeBtn');
         const query = document.getElementById('user-query')?.value || '';
+        let outputFormat = document.getElementById('output-format-select').value;
+        if (outputFormat === 'other') {
+            outputFormat = document.getElementById('output-format-custom').value.trim() || 'same';
+        }
         
         if (!currentProfile?.id) {
             alert('Профиль не загружен. Перезайдите.');
@@ -621,7 +622,14 @@
                 if (uploadError) throw new Error(`Ошибка загрузки: ${uploadError.message}`);
                 
                 const { error: funcError } = await supabaseClient.functions.invoke('trigger-analysis', {
-                    body: { userId, filePath, fileName: file.name, userQuery: query, source: 'supabase' }
+                    body: { 
+                        userId, 
+                        filePath, 
+                        fileName: file.name, 
+                        userQuery: query, 
+                        source: 'supabase',
+                        outputFormat: outputFormat
+                    }
                 });
                 if (funcError) throw new Error(`Ошибка запуска: ${funcError.message}`);
                 
@@ -629,6 +637,7 @@
                 fileInput.value = '';
             } else {
                 if (!selectedGoogleFile) throw new Error('Сначала выберите файл с Google Диска');
+                if (!googleRefreshToken) throw new Error('Требуется повторная авторизация Google');
                 
                 const { error: funcError } = await supabaseClient.functions.invoke('trigger-analysis', {
                     body: { 
@@ -636,7 +645,9 @@
                         fileId: selectedGoogleFile.id, 
                         fileName: selectedGoogleFile.name,
                         userQuery: query,
-                        source: 'gdrive'
+                        source: 'gdrive',
+                        outputFormat: outputFormat,
+                        refreshToken: googleRefreshToken
                     }
                 });
                 if (funcError) throw new Error(`Ошибка запуска: ${funcError.message}`);
