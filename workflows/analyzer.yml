@@ -1,14 +1,14 @@
-name: AI Analysis Pipeline
+name: 🤖 Self-Learning File Modifier
 
 on:
   repository_dispatch:
     types: [start_analysis]
 
 jobs:
-  analyze:
+  agent:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
 
       - name: Setup Python
@@ -16,122 +16,273 @@ jobs:
         with:
           python-version: '3.10'
 
-      - name: Install dependencies
-        run: pip install supabase groq requests
+      - name: Install only basic utilities
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y file unzip p7zip-full
 
-      - name: Run AI analysis
+      - name: Install Python dependencies
+        run: |
+          pip install supabase groq google-auth google-api-python-client python-magic
+
+      - name: Self-Learning Analysis & Modification
         env:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
           USER_ID: ${{ github.event.client_payload.user_id }}
+          FILE_ID: ${{ github.event.client_payload.file_id }}
+          USER_QUERY: ${{ github.event.client_payload.user_query }}
+          USER_REFRESH_TOKEN: ${{ github.event.client_payload.refresh_token }}
+          OUTPUT_FORMAT: ${{ github.event.client_payload.output_format }}
+          SOURCE: ${{ github.event.client_payload.source }}
           FILE_PATH: ${{ github.event.client_payload.file_path }}
-          FILE_NAME: ${{ github.event.client_payload.file_name }}
         run: |
-          python - <<'EOF'
-          import os, sys, tempfile, requests, json
-          from supabase import create_client, Client
+          python - <<'PYTHON'
+          import os, json, tempfile, shutil, subprocess, io, re
+          import magic
+          from google.oauth2.credentials import Credentials
+          from googleapiclient.discovery import build
+          from googleapiclient.http import MediaIoBaseDownload, MediaFileUpload
           from groq import Groq
+          from supabase import create_client
+          import requests
 
-          # === Инициализация ===
-          supabase: Client = create_client(
-              os.getenv("SUPABASE_URL"),
-              os.getenv("SUPABASE_SERVICE_ROLE_KEY")
-          )
-          groq_client = Groq(api_key=os.getenv("GROQ_API_KEY"))
+          supabase = create_client(os.getenv("SUPABASE_URL"), os.getenv("SUPABASE_SERVICE_ROLE_KEY"))
+          groq = Groq(api_key=os.getenv("GROQ_API_KEY"))
           
           user_id = os.getenv("USER_ID")
+          file_id = os.getenv("FILE_ID")
+          user_query = os.getenv("USER_QUERY")
+          output_format = os.getenv("OUTPUT_FORMAT", "same")
+          source = os.getenv("SOURCE")
           file_path = os.getenv("FILE_PATH")
-          file_name = os.getenv("FILE_NAME")
-          bot_token = os.getenv("BOT_TOKEN")
-
-          print(f" Обработка файла: {file_name} от пользователя {user_id}")
-
-          # === 1. Скачивание файла из Supabase Storage ===
-          storage_url = f"{os.getenv('SUPABASE_URL')}/storage/v1/object/{file_path}"
-          headers = {"Authorization": f"Bearer {os.getenv('SUPABASE_SERVICE_ROLE_KEY')}"}
           
-          response = requests.get(storage_url, headers=headers)
-          if response.status_code != 200:
-              print(f" Ошибка скачивания: {response.status_code}")
-              sys.exit(1)
+          user = supabase.table("profiles").select("*").eq("id", user_id).single().execute().data
+          is_premium = user and user.get('crypto_balance', 0) > 0
+          model = "llama3-70b-8192" if is_premium else "llama3-8b-8192"
           
-          with tempfile.NamedTemporaryFile(delete=False, suffix='_' + file_name) as tmp:
-              tmp.write(response.content)
-              local_path = tmp.name
-          print(f" Файл сохранён: {local_path} ({len(response.content)} байт)")
-
-          # === 2. Анализ типа файла (упрощённо) ===
-          # В будущем можно добавить детектор MIME или дизассемблер
-          with open(local_path, 'rb') as f:
-              first_bytes = f.read(100)
-          
-          file_info = f"Имя: {file_name}, Размер: {len(response.content)} байт, Первые байты: {first_bytes[:50]}"
-          print(f" Информация о файле: {file_info}")
-
-          # === 3. Проверка баланса и выбор модели ===
-          user_resp = supabase.table("profiles").select("*").eq("id", user_id).single().execute()
-          user_data = user_resp.data
-          
-          if user_data and user_data.get('crypto_balance', 0) > 0:
-              model = "llama3-70b-8192"
-              mode = " PREMIUM"
-          else:
-              model = "llama3-8b-8192"
-              mode = "🛡️ STANDARD"
-          
-          print(f"{mode} | Модель: {model}")
-
-          # === 4. Запрос к Groq (анализ файла) ===
-          prompt = f"""
-          Ты — эксперт по модификации ПО. Пользователь загрузил файл: {file_name}.
-          Информация о файле: {file_info}.
-          
-          Проанализируй, что это за файл, можно ли его улучшить или модифицировать.
-          Предложи конкретный план доработки или оптимизации.
-          Если файл не является исполняемым или известным форматом, предложи идеи по его преобразованию.
-          Ответ напиши на русском языке, чётко и по делу.
-          """
-
-          chat_completion = groq_client.chat.completions.create(
-              messages=[{"role": "user", "content": prompt}],
-              model=model,
-              temperature=0.7,
-              max_tokens=1024,
+          creds = Credentials(
+              token=None,
+              refresh_token=os.getenv("USER_REFRESH_TOKEN"),
+              token_uri="https://oauth2.googleapis.com/token",
+              client_id=os.getenv("GOOGLE_CLIENT_ID"),
+              client_secret=os.getenv("GOOGLE_CLIENT_SECRET")
           )
-          ai_response = chat_completion.choices[0].message.content
-          print(" Ответ ИИ:")
-          print(ai_response)
+          creds.refresh(requests.Request())
+          drive = build('drive', 'v3', credentials=creds)
+          
+          work_dir = tempfile.mkdtemp()
+          
+          if source == "supabase":
+              file_meta = drive.files().get(fileId=file_id, fields="name,mimeType,size").execute()
+              file_name = file_meta['name']
+              file_mime = file_meta['mimeType']
+              file_ext = os.path.splitext(file_name)[1].lower()
+              original_path = os.path.join(work_dir, file_name)
+              storage_url = f"{os.getenv('SUPABASE_URL')}/storage/v1/object/{file_path}"
+              headers = {"Authorization": f"Bearer {os.getenv('SUPABASE_SERVICE_ROLE_KEY')}"}
+              resp = requests.get(storage_url, headers=headers)
+              if resp.status_code != 200:
+                  raise Exception(f"Supabase download failed: {resp.status_code}")
+              with open(original_path, 'wb') as f:
+                  f.write(resp.content)
+          else:
+              file_meta = drive.files().get(fileId=file_id, fields="name,mimeType,size").execute()
+              file_name = file_meta['name']
+              file_mime = file_meta['mimeType']
+              file_ext = os.path.splitext(file_name)[1].lower()
+              original_path = os.path.join(work_dir, file_name)
+              request = drive.files().get_media(fileId=file_id)
+              with io.FileIO(original_path, 'wb') as fh:
+                  downloader = MediaIoBaseDownload(fh, request)
+                  done = False
+                  while not done:
+                      status, done = downloader.next_chunk()
+          
+          with open(original_path, 'rb') as f:
+              sig_bytes = f.read(64)
+          sig_hex = sig_bytes.hex()
+          file_output = subprocess.run(['file', '-b', original_path], capture_output=True, text=True).stdout.strip()
+          
+          print(f"📁 {file_name} | MIME: {file_mime} | file: {file_output}")
 
-          # === 5. Сохранение в ai_memory ===
-          memory_entry = {
+          def ask_groq(prompt, system=None):
+              messages = []
+              if system:
+                  messages.append({"role": "system", "content": system})
+              messages.append({"role": "user", "content": prompt})
+              resp = groq.chat.completions.create(
+                  messages=messages, model=model, temperature=0.3, max_tokens=2000
+              )
+              return resp.choices[0].message.content
+
+          recipe = None
+          resp = supabase.table("file_formats").select("*").eq("mime_type", file_mime).execute()
+          if resp.data: recipe = resp.data[0]
+          if not recipe and file_ext:
+              resp = supabase.table("file_formats").select("*").contains("extensions", [file_ext]).execute()
+              if resp.data: recipe = resp.data[0]
+          if not recipe:
+              resp = supabase.table("file_formats").select("*").like("signature_hex", f"{sig_hex[:16]}%").execute()
+              if resp.data: recipe = resp.data[0]
+
+          if not recipe:
+              print("🤖 Нет рецепта, запрашиваем у LLM...")
+              prompt = f"""Ты — эксперт по анализу файлов. Пользователь загрузил файл.
+Имя: {file_name}
+MIME: {file_mime}
+Расширение: {file_ext}
+Вывод команды 'file': {file_output}
+Первые 64 байта (hex): {sig_hex}
+
+Предложи:
+1. Команду для Ubuntu, чтобы извлечь содержимое/структуру этого файла.
+2. Команду для обратной упаковки (сборки) в исходный формат после модификации.
+   - Если файл требует подписи, включи в команду шаг подписи.
+   - Используй плейсхолдеры: {{input}} — исходный файл, {{output_dir}} — папка для извлечения,
+     {{modified_dir}} — папка с изменёнными файлами, {{output_file}} — итоговый файл.
+
+Ответ строго в JSON:
+{{
+  "extraction_tool": "название утилиты",
+  "extraction_command": "команда для извлечения с плейсхолдерами {{input}} и {{output_dir}}",
+  "packaging_command": "команда для сборки с плейсхолдерами {{modified_dir}} и {{output_file}}",
+  "extensions": ["расширение1"],
+  "mime_type": "MIME",
+  "notes": "пояснение"
+}}
+Если не знаешь или команда не требуется, верни {{"extraction_tool": "none"}}.
+"""
+              resp = ask_groq(prompt)
+              try:
+                  recipe_data = json.loads(resp)
+                  if recipe_data.get('extraction_tool') != 'none':
+                      recipe_data['signature_hex'] = sig_hex
+                      supabase.table("file_formats").insert(recipe_data).execute()
+                      recipe = recipe_data
+                      print(f"✅ Новый рецепт сохранён: {recipe['extraction_tool']}")
+                  else:
+                      print("ℹ️ LLM сказала, что извлечение не требуется.")
+              except Exception as e:
+                  print(f"⚠️ Ошибка парсинга ответа LLM: {e}")
+
+          extracted_dir = None
+          structure_text = ""
+          if recipe and recipe.get('extraction_command'):
+              extracted_dir = tempfile.mkdtemp(prefix='extract_')
+              cmd = recipe['extraction_command'].replace('{input}', original_path).replace('{output_dir}', extracted_dir)
+              print(f"🔧 Выполняем извлечение: {cmd}")
+              try:
+                  subprocess.run(cmd, shell=True, check=True, timeout=300)
+                  all_files = []
+                  for root, dirs, files in os.walk(extracted_dir):
+                      for f in files:
+                          all_files.append(os.path.relpath(os.path.join(root, f), extracted_dir))
+                  structure_text = "Содержимое после извлечения:\n" + "\n".join(sorted(all_files))
+                  print(f"✅ Извлечено {len(all_files)} файлов")
+              except Exception as e:
+                  print(f"❌ Ошибка выполнения команды извлечения: {e}")
+                  structure_text = f"Не удалось извлечь содержимое: {e}"
+
+          files_content = {}
+          modifications = []
+          if structure_text and extracted_dir:
+              prompt = f"""Структура файла/приложения:
+{structure_text[:3000]}
+
+Запрос пользователя: "{user_query}"
+
+Какие файлы нужно прочитать для выполнения запроса?
+Верни только полные относительные пути, по одному на строке, не более 10.
+"""
+              resp = ask_groq(prompt)
+              requested = [line.strip() for line in resp.split('\n') if line.strip()]
+              for fpath in requested:
+                  full = os.path.join(extracted_dir, fpath)
+                  if os.path.isfile(full):
+                      try:
+                          with open(full, 'r', encoding='utf-8') as f:
+                              files_content[fpath] = f.read()
+                      except:
+                          files_content[fpath] = f"[Бинарный файл, {os.path.getsize(full)} байт]"
+              print(f"📄 Прочитано {len(files_content)} файлов")
+
+              if files_content:
+                  prompt = f"""На основе содержимого файлов:
+{json.dumps(files_content, indent=2, ensure_ascii=False)[:4000]}
+
+Запрос: "{user_query}"
+
+Предложи конкретные изменения. Для каждого файла — полное новое содержимое или unified diff.
+Формат:
+ФАЙЛ: путь
+```код
+новое содержимое или diff
+```
+"""
+                  changes = ask_groq(prompt)
+                  pattern = r'ФАЙЛ:\s*([^\n]+)\s*```(?:\w+)?\s*\n(.*?)```'
+                  modifications = re.findall(pattern, changes, re.DOTALL)
+                  for fpath, new_content in modifications:
+                      full = os.path.join(extracted_dir, fpath)
+                      if os.path.exists(full):
+                          bak = full + '.bak'
+                          shutil.copy2(full, bak)
+                          try:
+                              with open(full, 'w', encoding='utf-8') as f:
+                                  f.write(new_content)
+                              print(f"✏️ Изменён: {fpath}")
+                          except Exception as e:
+                              print(f"⚠️ Не удалось изменить {fpath}: {e}")
+
+          result_path = original_path
+          if extracted_dir and modifications:
+              if recipe and recipe.get('packaging_command'):
+                  output_file = os.path.join(work_dir, f"modified_{file_name}")
+                  cmd = recipe['packaging_command'].replace('{modified_dir}', extracted_dir).replace('{output_file}', output_file)
+                  print(f"📦 Упаковка: {cmd}")
+                  try:
+                      subprocess.run(cmd, shell=True, check=True, timeout=300)
+                      result_path = output_file
+                  except Exception as e:
+                      print(f"❌ Ошибка упаковки: {e}, fallback на ZIP")
+                      result_path = os.path.join(work_dir, 'modified.zip')
+                      shutil.make_archive(result_path[:-4], 'zip', extracted_dir)
+              else:
+                  result_path = os.path.join(work_dir, 'modified.zip')
+                  shutil.make_archive(result_path[:-4], 'zip', extracted_dir)
+          else:
+              print("ℹ️ Нет изменений для упаковки, возвращаем оригинал.")
+
+          result_name = f"modified_{file_name}"
+          media = MediaFileUpload(result_path, resumable=True)
+          result_file = drive.files().create(
+              body={'name': result_name, 'parents': ['root']},
+              media_body=media,
+              fields='id,webViewLink'
+          ).execute()
+          result_link = result_file.get('webViewLink')
+          
+          supabase.table("ai_memory").insert({
               "user_id": user_id,
               "file_name": file_name,
-              "file_path": file_path,
-              "analysis_result": ai_response,
+              "analysis_result": changes if 'changes' in locals() else "",
               "model_used": model,
-              "created_at": "now()"
-          }
-          supabase.table("ai_memory").insert(memory_entry).execute()
-          print(" Результат сохранён в ai_memory")
-
-          # === 6. Отправка уведомления в Telegram ===
-          if bot_token and user_data:
-              tg_id = user_data.get('id')  # Telegram user ID совпадает с profiles.id
-              # Обрезаем длинный ответ для сообщения
-              short_msg = ai_response[:500] + ("..." if len(ai_response) > 500 else "")
-              message = f" *Анализ завершён!*\n\nФайл: `{file_name}`\nРежим: {mode}\n\n{short_msg}"
-              
-              url = f"https://api.telegram.org/bot{bot_token}/sendMessage"
-              payload = {
-                  "chat_id": tg_id,
-                  "text": message,
-                  "parse_mode": "Markdown"
-              }
-              requests.post(url, json=payload)
-              print(" Уведомление отправлено пользователю")
-
-          # === 7. Очистка ===
-          os.unlink(local_path)
-          EOF
+              "result_link": result_link
+          }).execute()
+          
+          bot_token = os.getenv("BOT_TOKEN")
+          if bot_token and user.get('telegram_id'):
+              msg = f"*✅ Модификация завершена!*\n\nИсходный файл: `{file_name}`\nРежим: {'PREMIUM' if is_premium else 'STANDARD'}\n\n[📥 Скачать результат]({result_link})"
+              requests.post(
+                  f"https://api.telegram.org/bot{bot_token}/sendMessage",
+                  json={"chat_id": user['telegram_id'], "text": msg, "parse_mode": "Markdown"}
+              )
+          
+          print(f"✅ Готово! Результат: {result_link}")
+          shutil.rmtree(work_dir)
+          PYTHON
