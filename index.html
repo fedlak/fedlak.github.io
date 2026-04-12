@@ -245,6 +245,7 @@
             <button class="btn" id="signup-email-btn">РЕГИСТРАЦИЯ</button>
             <button class="btn btn-outline" id="login-email-btn">ВХОД</button>
             <button class="btn-outline" id="send-magic-link-btn" style="margin-top: 10px;">ВОЙТИ БЕЗ ПАРОЛЯ (ССЫЛКА)</button>
+            <button class="btn-outline" id="resend-confirm-btn" style="display:none; margin-top:10px;">ОТПРАВИТЬ ПИСЬМО ПОВТОРНО</button>
         </div>
 
         <!-- Форма Google -->
@@ -287,13 +288,14 @@
     const SUPABASE_URL = 'https://wopzgckzmrouerlabmfs.supabase.co';
     const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndvcHpnY2t6bXJvdWVybGFibWZzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU3NTA4MzgsImV4cCI6MjA5MTMyNjgzOH0.3tzRzrUFylKftzuaY74f8PpL3lchwOrGfA6-zCElrVU';
     const BOT_NAME = 'Fedlak_bot';
-    const SITE_URL = 'https://fedlak.github.io';  // важно для редиректа
+    const SITE_URL = 'https://fedlak.github.io';
 
     let supabaseClient;
     let currentProfile = null;
     let currentUser = null;
+    let lastSignUpEmail = '';
 
-    // ---------- ИНИЦИАЛИЗАЦИЯ ----------
+    // ---------- ИНИЦИАЛИЗАЦИЯ (с обработкой редиректа) ----------
     window.addEventListener('load', async () => {
         const lib = window.supabase;
         if (!lib) {
@@ -302,11 +304,32 @@
         }
         supabaseClient = lib.createClient(SUPABASE_URL, SUPABASE_KEY);
         
-        // Проверка существующей сессии
-        const { data: { session } } = await supabaseClient.auth.getSession();
+        // Проверяем, есть ли в URL хэш с токенами (после Magic Link или OAuth)
+        const hasAuthParams = window.location.hash.includes('access_token') || 
+                              window.location.hash.includes('error') ||
+                              window.location.search.includes('code');
+        
+        let session = null;
+        if (hasAuthParams) {
+            // Ждём, пока Supabase обработает параметры и получим сессию
+            const { data, error } = await supabaseClient.auth.getSession();
+            if (error) console.error('Ошибка получения сессии после редиректа:', error);
+            session = data.session;
+        } else {
+            const { data } = await supabaseClient.auth.getSession();
+            session = data.session;
+        }
+
         if (session) {
             await handleSupabaseSession(session);
         }
+
+        // Подписка на изменения авторизации
+        supabaseClient.auth.onAuthStateChange((event, session) => {
+            if (event === 'SIGNED_IN' && session) {
+                handleSupabaseSession(session);
+            }
+        });
         
         renderTelegramWidget();
         setupAuthForms();
@@ -341,8 +364,11 @@
                 email, password,
                 options: { emailRedirectTo: SITE_URL }
             });
-            if (error) alert('Ошибка регистрации: ' + error.message);
-            else {
+            if (error) {
+                alert('Ошибка регистрации: ' + error.message);
+            } else {
+                lastSignUpEmail = email;
+                document.getElementById('resend-confirm-btn').style.display = 'block';
                 alert('Проверьте почту для подтверждения!');
                 if (data.session) await handleSupabaseSession(data.session);
             }
@@ -366,6 +392,18 @@
             });
             if (error) alert('Ошибка: ' + error.message);
             else alert('Ссылка отправлена. Проверьте почту.');
+        });
+
+        // Повторная отправка письма подтверждения
+        document.getElementById('resend-confirm-btn')?.addEventListener('click', async () => {
+            if (!lastSignUpEmail) return;
+            const { error } = await supabaseClient.auth.resend({
+                type: 'signup',
+                email: lastSignUpEmail,
+                options: { emailRedirectTo: SITE_URL }
+            });
+            if (error) alert('Ошибка: ' + error.message);
+            else alert('Письмо отправлено повторно!');
         });
     }
 
@@ -420,6 +458,7 @@
     }
 
     window.onTelegramAuth = async function(tgUser) {
+        console.log('Telegram auth:', tgUser);
         currentUser = tgUser;
         
         let { data: profile, error } = await supabaseClient
