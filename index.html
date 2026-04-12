@@ -1,0 +1,675 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ДВИЖЕНИЕ ПОСЛЕДНИХ | AI OS Dev</title>
+    <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
+    <script src="https://apis.google.com/js/api.js"></script>
+    <style>
+        :root {
+            --bg: #0a0a0a;
+            --accent: #00ff41;
+            --red: #ff0044;
+            --text: #e0e0e0;
+            --card: #111;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'Courier New', Courier, monospace;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 30px 20px;
+            min-height: 100vh;
+            position: relative;
+            overflow-x: hidden;
+        }
+        .graffiti-layer {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none; z-index: 0;
+        }
+        .graffiti {
+            position: absolute;
+            font-size: clamp(80px, 15vw, 180px);
+            font-weight: 900; font-style: italic;
+            color: rgba(255, 0, 68, 0.04);
+            white-space: nowrap; user-select: none;
+            letter-spacing: 10px; transform: rotate(-12deg);
+            bottom: 10%; right: 2%; text-shadow: 2px 2px 0 #000;
+        }
+        .graffiti-2 {
+            top: 5%; left: 1%; transform: rotate(8deg);
+            color: rgba(255, 0, 68, 0.03);
+            font-size: clamp(60px, 12vw, 140px);
+        }
+        .graffiti-3 {
+            bottom: 25%; left: 3%; transform: rotate(-5deg);
+            color: rgba(0, 255, 65, 0.03);
+            font-size: clamp(50px, 10vw, 120px);
+        }
+        .slogan {
+            position: absolute;
+            font-size: 24px; color: rgba(255, 255, 255, 0.05);
+            font-weight: bold; text-transform: uppercase;
+            letter-spacing: 8px;
+        }
+        .header {
+            text-align: center; margin-bottom: 40px;
+            border-bottom: 3px solid var(--red);
+            padding-bottom: 20px; position: relative; z-index: 5;
+            backdrop-filter: blur(2px); width: 100%; max-width: 700px;
+            box-shadow: 0 5px 15px rgba(255, 0, 68, 0.2);
+        }
+        h1 {
+            color: var(--red); letter-spacing: 8px;
+            text-shadow: 0 0 15px var(--red); font-size: 3rem;
+            text-transform: uppercase; font-weight: 900;
+        }
+        .subtitle {
+            opacity: 0.9; letter-spacing: 3px; font-size: 1rem;
+            color: var(--accent);
+        }
+        .punk-label {
+            display: inline-block; background: var(--red);
+            color: black; font-weight: bold; padding: 2px 10px;
+            margin: 5px; font-size: 0.7rem; letter-spacing: 2px;
+            transform: skew(-10deg);
+        }
+        .container {
+            background: var(--card); padding: 35px 30px;
+            border-radius: 16px; box-shadow: 0 0 30px rgba(255, 0, 68, 0.3), inset 0 0 30px rgba(0,0,0,0.6);
+            width: 100%; max-width: 550px; text-align: center;
+            border: 1px solid var(--red); position: relative; z-index: 5;
+            backdrop-filter: blur(4px);
+        }
+        .status-box {
+            margin: 25px 0; padding: 18px;
+            border: 2px dashed var(--red);
+            background: rgba(20, 0, 5, 0.5); border-radius: 10px;
+            display: none; text-align: left;
+        }
+        .upload-section {
+            margin-top: 25px; display: none;
+        }
+        input, button, textarea, select { font-family: inherit; }
+        input[type="file"] {
+            margin-bottom: 25px; color: var(--text);
+            background: #1e1e1e; border: 2px solid #333;
+            padding: 12px; border-radius: 6px; width: 100%; cursor: pointer;
+        }
+        input[type="file"]::file-selector-button {
+            background: transparent; border: 2px solid var(--red);
+            color: var(--red); padding: 8px 16px; margin-right: 15px;
+            cursor: pointer; transition: 0.3s; font-weight: bold; text-transform: uppercase;
+        }
+        input[type="file"]::file-selector-button:hover {
+            background: var(--red); color: black;
+            box-shadow: 0 0 15px var(--red);
+        }
+        .btn {
+            background: transparent; border: 2px solid var(--red);
+            color: var(--red); padding: 14px 28px; cursor: pointer;
+            transition: 0.25s; font-weight: bold; letter-spacing: 3px;
+            font-size: 1.2rem; border-radius: 40px; width: 100%;
+            text-transform: uppercase; box-shadow: 0 0 15px rgba(255, 0, 68, 0.3);
+            margin-bottom: 8px;
+        }
+        .btn:hover {
+            background: var(--red); color: black;
+            box-shadow: 0 0 30px var(--red); transform: scale(1.02);
+        }
+        .btn:disabled {
+            opacity: 0.4; cursor: not-allowed; box-shadow: none;
+        }
+        .btn-outline {
+            border-color: var(--accent); color: var(--accent);
+            box-shadow: 0 0 10px rgba(0,255,65,0.2);
+        }
+        .btn-outline:hover {
+            background: var(--accent); color: black;
+            box-shadow: 0 0 20px var(--accent);
+        }
+        .oauth-btn {
+            border-color: var(--accent); color: var(--accent);
+            box-shadow: 0 0 10px rgba(0, 255, 65, 0.2);
+        }
+        .oauth-btn:hover {
+            background: var(--accent); color: black;
+            box-shadow: 0 0 20px var(--accent);
+        }
+        .manifest {
+            margin-top: 60px; font-size: 0.9em; max-width: 600px;
+            opacity: 0.7; text-align: center; border-left: 4px solid var(--red);
+            padding-left: 20px; font-style: italic; position: relative; z-index: 2;
+            background: rgba(0,0,0,0.3); padding: 15px 25px;
+            border-radius: 0 20px 20px 0;
+        }
+        hr {
+            border: none; border-top: 1px solid var(--red);
+            margin: 20px 0; opacity: 0.3;
+        }
+        #user-info { font-size: 1.2rem; color: var(--accent); }
+        .inline-tag {
+            color: var(--red); font-style: italic; margin-left: 8px;
+            font-size: 0.9rem; font-weight: bold;
+        }
+        .loader {
+            display: inline-block; width: 20px; height: 20px;
+            border: 3px solid rgba(255,0,68,0.2); border-top-color: var(--red);
+            border-radius: 50%; animation: spin 1s linear infinite;
+            margin-right: 8px;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .auth-input {
+            width: 100%; padding: 12px; margin-bottom: 10px;
+            background: #1e1e1e; border: 1px solid #555; color: var(--text);
+        }
+        .switch-buttons {
+            margin-bottom: 20px; border-bottom: 1px dashed #333;
+            display: flex; gap: 10px; justify-content: center;
+            flex-wrap: wrap;
+        }
+        .switch-btn {
+            background: transparent; border: 1px solid var(--accent);
+            color: var(--accent); padding: 8px 20px; cursor: pointer;
+            transition: 0.2s; text-transform: uppercase;
+        }
+        .switch-btn:hover { background: var(--accent); color: black; }
+        .hint {
+            font-size: 0.7rem; margin: 5px 0 10px; opacity: 0.6; text-align: left;
+        }
+        .hint span { color: var(--accent); }
+        #selected-file-info {
+            background: #1a1a1a; padding: 10px; border-radius: 6px;
+            margin: 10px 0; text-align: left;
+        }
+    </style>
+</head>
+<body>
+
+<div class="graffiti-layer">
+    <div class="graffiti graffiti-1">∆Ⓐ⌀</div>
+    <div class="graffiti graffiti-2">NO FUTURE</div>
+    <div class="graffiti graffiti-3">ANARCHY IN THE CODE</div>
+    <div class="slogan" style="bottom: 40%; right: 5%;">PUNK'S NOT DEAD</div>
+    <div class="slogan" style="top: 30%; left: 10%; transform: rotate(-5deg);">DIY OR DIE</div>
+    <div class="slogan" style="bottom: 15%; left: 20%; font-size: 18px; opacity: 0.04;">ЙОРШ ВМЕСТО КРОВИ</div>
+</div>
+
+<div class="header">
+    <h1>ДВИЖЕНИЕ ПОСЛЕДНИХ</h1>
+    <div class="subtitle">[ МОДИФИКАЦИЯ ПО | РАЗРАБОТКА ОС | AI AGENT ]</div>
+    <div style="margin-top: 10px;">
+        <span class="punk-label">PUNK</span>
+        <span class="punk-label">DIY</span>
+        <span class="punk-label">AI</span>
+    </div>
+</div>
+
+<div class="container">
+    <div id="login-block">
+        <p>ДОСТУП К РЕСУРСАМ ТОЛЬКО ПОСЛЕ АВТОРИЗАЦИИ</p>
+        <div class="switch-buttons">
+            <button id="switch-to-email" class="switch-btn">ПОЧТА</button>
+            <button id="switch-to-oauth" class="switch-btn">GOOGLE</button>
+        </div>
+        <div id="email-auth-form">
+            <input type="email" id="email-input" placeholder="E-MAIL" class="auth-input">
+            <input type="password" id="password-input" placeholder="ПАРОЛЬ" class="auth-input">
+            <div class="hint"><span>*</span> Если впервые — придумайте пароль и нажмите «РЕГИСТРАЦИЯ»</div>
+            <button class="btn" id="signup-email-btn">РЕГИСТРАЦИЯ</button>
+            <button class="btn btn-outline" id="login-email-btn">ВХОД</button>
+            <button class="btn-outline" id="send-magic-link-btn" style="margin-top: 10px;">ВОЙТИ БЕЗ ПАРОЛЯ (ССЫЛКА)</button>
+            <button class="btn-outline" id="resend-confirm-btn" style="display:none; margin-top:10px;">ОТПРАВИТЬ ПИСЬМО ПОВТОРНО</button>
+        </div>
+        <div id="oauth-auth-form" style="display:none;">
+            <p style="font-size:0.8rem; opacity:0.7; margin: 15px 0 10px;">ВОЙТИ ЧЕРЕЗ GOOGLE</p>
+            <button class="btn oauth-btn" id="login-google">GOOGLE</button>
+        </div>
+        <div style="margin: 20px 0; border-top: 1px dashed #333;"></div>
+        <p style="font-size:0.8rem; opacity:0.7; margin-bottom:10px;">ИЛИ ЧЕРЕЗ TELEGRAM</p>
+        <div id="telegram-login-container"></div>
+        <p style="font-size: 0.7rem; margin-top: 15px; opacity: 0.5;">∆Ⓐ⌀ secure layer</p>
+    </div>
+
+    <div id="status-box" class="status-box" style="display:none;">
+        <div id="user-info"></div>
+        <hr>
+        <div id="balance-info"></div>
+    </div>
+
+    <div id="upload-section" class="upload-section" style="display:none;">
+        <h3 style="letter-spacing: 3px; color: var(--red);">ЗАГРУЗИТЬ ПРИЛОЖЕНИЕ</h3>
+        <textarea id="user-query" placeholder="Опишите, что нужно сделать с файлом..." rows="3" class="auth-input"></textarea>
+        
+        <div style="margin: 15px 0; text-align: left;">
+            <label style="display: block; margin-bottom: 5px; color: var(--accent);">Выходной формат:</label>
+            <select id="output-format-select" class="auth-input" style="margin-bottom: 5px;">
+                <option value="same">Как исходный</option>
+                <option value="apk">APK (Android)</option>
+                <option value="exe">EXE (Windows)</option>
+                <option value="deb">DEB (Debian)</option>
+                <option value="zip">ZIP архив</option>
+                <option value="txt">Текстовый файл (TXT)</option>
+                <option value="pdf">PDF документ</option>
+                <option value="other">Другой...</option>
+            </select>
+            <input type="text" id="output-format-custom" placeholder="Введите свой формат" class="auth-input" style="display: none;">
+        </div>
+
+        <div class="switch-buttons">
+            <button id="switch-to-local" class="switch-btn">С УСТРОЙСТВА</button>
+            <button id="switch-to-gdrive" class="switch-btn">С GOOGLE ДИСКА</button>
+        </div>
+
+        <div id="local-upload-form">
+            <input type="file" id="appFile" accept="*/*" class="auth-input" style="padding: 8px;">
+            <p style="font-size:0.8rem; opacity:0.7;">Файл будет загружен в облако Supabase (до 50 МБ)</p>
+        </div>
+
+        <div id="gdrive-upload-form" style="display:none;">
+            <button class="btn" id="google-picker-btn">ВЫБРАТЬ ФАЙЛ НА GOOGLE ДИСКЕ</button>
+            <div id="selected-file-info" style="display:none;">
+                <hr>
+                <p>Выбран: <span id="selected-file-name"></span> (<span id="selected-file-size"></span>)</p>
+            </div>
+            <p style="font-size:0.8rem; opacity:0.7; margin-top:10px;">Файл будет скачан напрямую в GitHub Actions</p>
+        </div>
+
+        <button class="btn" id="analyzeBtn" onclick="startAnalysis()" style="margin-top:20px;">ЗАПУСТИТЬ АНАЛИЗ</button>
+    </div>
+</div>
+
+<div class="manifest">
+    <p>>_ МАНИФЕСТ: Мы не первые, мы последние. Те, кто дорабатывает мир до идеала. Наш ИИ не просто пишет код, он эволюционирует приложения под любые задачи.</p>
+    <p style="margin-top: 15px; color: var(--red);">[ ∆Ⓐ⌀ / system ready ]</p>
+</div>
+
+<script>
+    const SUPABASE_URL = 'https://wopzgckzmrouerlabmfs.supabase.co';
+    const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndvcHpnY2t6bXJvdWVybGFibWZzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU3NTA4MzgsImV4cCI6MjA5MTMyNjgzOH0.3tzRzrUFylKftzuaY74f8PpL3lchwOrGfA6-zCElrVU';
+    const BOT_NAME = 'Fedlak_bot';
+    const SITE_URL = 'https://fedlak.github.io';
+    const GOOGLE_CLIENT_ID = '113859773175-tafivi4qanonlhf3rgd5i8t0mio1rm51.apps.googleusercontent.com';
+    const GOOGLE_API_KEY = 'AIzaSyA2dL5VhJhXNJd4Pz5xPZy5qP5yP5yP5yP';
+    const GOOGLE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
+
+    let supabaseClient;
+    let currentProfile = null;
+    let currentUser = null;
+    let lastSignUpEmail = '';
+    let uploadMethod = 'local';
+    let selectedGoogleFile = null;
+    let googleRefreshToken = null;
+
+    window.addEventListener('load', async () => {
+        const lib = window.supabase;
+        if (!lib) return alert('Библиотека Supabase не загружена');
+        supabaseClient = lib.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+        const { data: { session } } = await supabaseClient.auth.getSession();
+        if (session) {
+            await handleSupabaseSession(session);
+        } else {
+            showLoginForm();
+        }
+
+        supabaseClient.auth.onAuthStateChange((event, newSession) => {
+            if (event === 'SIGNED_IN' && newSession) {
+                handleSupabaseSession(newSession);
+            } else if (event === 'SIGNED_OUT') {
+                showLoginForm();
+            }
+        });
+
+        if (typeof gapi !== 'undefined') {
+            gapi.load('client:picker', {
+                callback: async () => {
+                    try {
+                        await gapi.client.init({
+                            apiKey: GOOGLE_API_KEY,
+                            discoveryDocs: ['https://www.googleapis.com/discovery/v1/apis/drive/v3/rest'],
+                        });
+                    } catch (e) {
+                        console.warn('Google API init error:', e);
+                    }
+                },
+                onerror: () => console.error('Failed to load Google API')
+            });
+        }
+
+        renderTelegramWidget();
+        setupAuthForms();
+        setupUploadForms();
+    });
+
+    function showLoginForm() {
+        document.getElementById('login-block').style.display = 'block';
+        document.getElementById('status-box').style.display = 'none';
+        document.getElementById('upload-section').style.display = 'none';
+    }
+
+    async function handleSupabaseSession(session) {
+        if (!session) return;
+        const user = session.user;
+        currentUser = user;
+
+        let { data: profile, error } = await supabaseClient
+            .from('profiles')
+            .select('*')
+            .eq('id', user.id)
+            .maybeSingle();
+
+        if (error) {
+            console.error('Ошибка получения профиля:', error);
+            return;
+        }
+
+        if (!profile) {
+            const { data: newProfile, error: createError } = await supabaseClient
+                .from('profiles')
+                .insert([{ 
+                    id: user.id,
+                    username: user.email || user.user_metadata?.full_name || 'user',
+                    avatar_url: user.user_metadata?.avatar_url
+                }])
+                .select()
+                .single();
+
+            if (createError) {
+                console.error('Ошибка создания профиля:', createError);
+                return;
+            }
+            profile = newProfile;
+        }
+
+        currentProfile = profile;
+        document.getElementById('login-block').style.display = 'none';
+        document.getElementById('status-box').style.display = 'block';
+        document.getElementById('upload-section').style.display = 'block';
+        document.getElementById('user-info').innerHTML = `Агент: <b>${profile.username || user.email || 'Агент'}</b> <span class="inline-tag">∆Ⓐ⌀</span>`;
+        
+        const isPremium = (profile.crypto_balance || 0) > 0;
+        document.getElementById('balance-info').innerHTML = `
+            <p>Режим: <span style="color:var(--accent); font-weight: bold;">${isPremium ? 'PREMIUM' : 'STANDARD'}</span></p>
+            <p>Звезды: ${profile.stars_balance || 0} | Крипто: ${profile.crypto_balance || 0} USDT</p>
+        `;
+    }
+
+    function setupAuthForms() {
+        document.getElementById('switch-to-email').onclick = () => {
+            document.getElementById('email-auth-form').style.display = 'block';
+            document.getElementById('oauth-auth-form').style.display = 'none';
+        };
+        document.getElementById('switch-to-oauth').onclick = () => {
+            document.getElementById('email-auth-form').style.display = 'none';
+            document.getElementById('oauth-auth-form').style.display = 'block';
+        };
+
+        document.getElementById('login-google').onclick = async () => {
+            const { error } = await supabaseClient.auth.signInWithOAuth({
+                provider: 'google',
+                options: { 
+                    redirectTo: SITE_URL,
+                    scopes: GOOGLE_SCOPE
+                }
+            });
+            if (error) alert('Ошибка Google: ' + error.message);
+        };
+
+        document.getElementById('signup-email-btn').onclick = async () => {
+            const email = document.getElementById('email-input').value;
+            const password = document.getElementById('password-input').value;
+            const { data, error } = await supabaseClient.auth.signUp({
+                email, password,
+                options: { emailRedirectTo: SITE_URL }
+            });
+            if (error) alert('Ошибка регистрации: ' + error.message);
+            else {
+                lastSignUpEmail = email;
+                document.getElementById('resend-confirm-btn').style.display = 'block';
+                alert('Проверьте почту!');
+                if (data.session) await handleSupabaseSession(data.session);
+            }
+        };
+
+        document.getElementById('login-email-btn').onclick = async () => {
+            const email = document.getElementById('email-input').value;
+            const password = document.getElementById('password-input').value;
+            const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
+            if (error) alert('Ошибка входа: ' + error.message);
+            else await handleSupabaseSession(data.session);
+        };
+
+        document.getElementById('send-magic-link-btn').onclick = async () => {
+            const email = document.getElementById('email-input').value;
+            const { error } = await supabaseClient.auth.signInWithOtp({
+                email,
+                options: { emailRedirectTo: SITE_URL }
+            });
+            if (error) alert('Ошибка: ' + error.message);
+            else alert('Ссылка отправлена.');
+        };
+
+        document.getElementById('resend-confirm-btn').onclick = async () => {
+            if (!lastSignUpEmail) return;
+            const { error } = await supabaseClient.auth.resend({
+                type: 'signup',
+                email: lastSignUpEmail,
+                options: { emailRedirectTo: SITE_URL }
+            });
+            if (error) alert('Ошибка: ' + error.message);
+            else alert('Письмо отправлено повторно.');
+        };
+    }
+
+    function renderTelegramWidget() {
+        const container = document.getElementById('telegram-login-container');
+        if (!container) return;
+        container.innerHTML = '<p style="color:var(--accent);">Загрузка Telegram...</p>';
+        
+        const script = document.createElement('script');
+        script.async = true;
+        script.src = 'https://telegram.org/js/telegram-widget.js?22';
+        script.setAttribute('data-telegram-login', BOT_NAME);
+        script.setAttribute('data-size', 'large');
+        script.setAttribute('data-onauth', 'onTelegramAuth(user)');
+        script.setAttribute('data-request-access', 'write');
+        
+        script.onerror = () => {
+            container.innerHTML = '<p style="color:var(--red);">Telegram недоступен. Используйте Email или Google.</p>';
+        };
+        
+        script.onload = () => console.log('Telegram widget loaded');
+        container.appendChild(script);
+    }
+
+    window.onTelegramAuth = async function(tgUser) {
+        currentUser = tgUser;
+        let { data: profile, error } = await supabaseClient
+            .from('profiles')
+            .select('*')
+            .eq('telegram_id', tgUser.id)
+            .maybeSingle();
+
+        if (error) {
+            console.error(error);
+            return;
+        }
+
+        if (!profile) {
+            const { data: newProfile, error: createError } = await supabaseClient
+                .from('profiles')
+                .insert([{
+                    telegram_id: tgUser.id,
+                    username: tgUser.first_name + (tgUser.last_name ? ' ' + tgUser.last_name : ''),
+                    avatar_url: tgUser.photo_url
+                }])
+                .select()
+                .single();
+            if (createError) return;
+            profile = newProfile;
+        }
+
+        currentProfile = profile;
+        document.getElementById('login-block').style.display = 'none';
+        document.getElementById('status-box').style.display = 'block';
+        document.getElementById('upload-section').style.display = 'block';
+        document.getElementById('user-info').innerHTML = `Агент: <b>${profile.username || tgUser.first_name}</b> <span class="inline-tag">∆Ⓐ⌀</span>`;
+        const isPremium = (profile.crypto_balance || 0) > 0;
+        document.getElementById('balance-info').innerHTML = `
+            <p>Режим: <span style="color:var(--accent); font-weight: bold;">${isPremium ? 'PREMIUM' : 'STANDARD'}</span></p>
+            <p>Звезды: ${profile.stars_balance || 0} | Крипто: ${profile.crypto_balance || 0} USDT</p>
+        `;
+    };
+
+    function setupUploadForms() {
+        document.getElementById('switch-to-local').onclick = () => {
+            uploadMethod = 'local';
+            document.getElementById('local-upload-form').style.display = 'block';
+            document.getElementById('gdrive-upload-form').style.display = 'none';
+            selectedGoogleFile = null;
+            document.getElementById('selected-file-info').style.display = 'none';
+        };
+
+        document.getElementById('switch-to-gdrive').onclick = () => {
+            uploadMethod = 'gdrive';
+            document.getElementById('local-upload-form').style.display = 'none';
+            document.getElementById('gdrive-upload-form').style.display = 'block';
+        };
+
+        document.getElementById('google-picker-btn').onclick = () => {
+            const token = gapi.auth.getToken();
+            if (token) {
+                showPicker(token.access_token);
+            } else {
+                gapi.auth.authorize({
+                    client_id: GOOGLE_CLIENT_ID,
+                    scope: GOOGLE_SCOPE,
+                    immediate: false
+                }, (authResult) => {
+                    if (authResult && !authResult.error) {
+                        googleRefreshToken = authResult.refresh_token;
+                        showPicker(authResult.access_token);
+                    } else {
+                        alert('Ошибка авторизации Google');
+                    }
+                });
+            }
+        };
+
+        document.getElementById('output-format-select').onchange = (e) => {
+            const customInput = document.getElementById('output-format-custom');
+            customInput.style.display = e.target.value === 'other' ? 'block' : 'none';
+        };
+    }
+
+    function showPicker(accessToken) {
+        const view = new google.picker.View(google.picker.ViewId.DOCS);
+        view.setMimeTypes('*/*');
+        const picker = new google.picker.PickerBuilder()
+            .enableFeature(google.picker.Feature.NAV_HIDDEN)
+            .setAppId(GOOGLE_CLIENT_ID)
+            .setOAuthToken(accessToken)
+            .addView(view)
+            .setCallback(pickerCallback)
+            .build();
+        picker.setVisible(true);
+    }
+
+    function pickerCallback(data) {
+        if (data.action === google.picker.Action.PICKED) {
+            selectedGoogleFile = data.docs[0];
+            document.getElementById('selected-file-info').style.display = 'block';
+            document.getElementById('selected-file-name').innerText = selectedGoogleFile.name;
+            document.getElementById('selected-file-size').innerText = formatBytes(selectedGoogleFile.sizeBytes);
+        }
+    }
+
+    function formatBytes(bytes, decimals = 2) {
+        if (bytes === 0) return '0 Bytes';
+        const k = 1024;
+        const sizes = ['Bytes', 'KB', 'MB', 'GB', 'TB'];
+        const i = Math.floor(Math.log(bytes) / Math.log(k));
+        return parseFloat((bytes / Math.pow(k, i)).toFixed(decimals)) + ' ' + sizes[i];
+    }
+
+    window.startAnalysis = async function() {
+        const btn = document.getElementById('analyzeBtn');
+        const query = document.getElementById('user-query')?.value || '';
+        let outputFormat = document.getElementById('output-format-select').value;
+        if (outputFormat === 'other') {
+            outputFormat = document.getElementById('output-format-custom').value.trim() || 'same';
+        }
+        
+        if (!currentProfile?.id) {
+            alert('Профиль не загружен. Перезайдите.');
+            return;
+        }
+
+        btn.disabled = true;
+        btn.innerHTML = '<span class="loader"></span> АНАЛИЗ...';
+        
+        try {
+            const userId = currentProfile.id;
+            
+            if (uploadMethod === 'local') {
+                const fileInput = document.getElementById('appFile');
+                const file = fileInput.files[0];
+                if (!file) throw new Error('Выберите файл');
+                
+                const filePath = `${userId}/${Date.now()}_${file.name.replace(/[^a-zA-Z0-9.-]/g, '_')}`;
+                const { error: uploadError } = await supabaseClient.storage
+                    .from('user-files')
+                    .upload(filePath, file, { cacheControl: '3600', upsert: false });
+                if (uploadError) throw new Error(`Ошибка загрузки: ${uploadError.message}`);
+                
+                const { error: funcError } = await supabaseClient.functions.invoke('trigger-analysis', {
+                    body: { 
+                        userId, 
+                        filePath, 
+                        fileName: file.name, 
+                        userQuery: query, 
+                        source: 'supabase',
+                        outputFormat: outputFormat
+                    }
+                });
+                if (funcError) throw new Error(`Ошибка запуска: ${funcError.message}`);
+                
+                alert('Анализ запущен. Результат придёт в Telegram.');
+                fileInput.value = '';
+            } else {
+                if (!selectedGoogleFile) throw new Error('Сначала выберите файл с Google Диска');
+                if (!googleRefreshToken) throw new Error('Требуется повторная авторизация Google');
+                
+                const { error: funcError } = await supabaseClient.functions.invoke('trigger-analysis', {
+                    body: { 
+                        userId, 
+                        fileId: selectedGoogleFile.id, 
+                        fileName: selectedGoogleFile.name,
+                        userQuery: query,
+                        source: 'gdrive',
+                        outputFormat: outputFormat,
+                        refreshToken: googleRefreshToken
+                    }
+                });
+                if (funcError) throw new Error(`Ошибка запуска: ${funcError.message}`);
+                
+                alert('Анализ запущен. Результат придёт в Telegram.');
+                selectedGoogleFile = null;
+                document.getElementById('selected-file-info').style.display = 'none';
+            }
+        } catch (error) {
+            console.error(error);
+            alert('Ошибка: ' + error.message);
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = 'ЗАПУСТИТЬ АНАЛИЗ';
+        }
+    };
+</script>
+</body>
+</html>
