@@ -1,4 +1,4 @@
-name: AI App Analyzer & Patcher
+name: AI Analysis Pipeline
 
 on:
   repository_dispatch:
@@ -7,21 +7,19 @@ on:
 jobs:
   analyze:
     runs-on: ubuntu-latest
-    
     steps:
-      - name: Checkout Code
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Python
+      - name: Setup Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.10'
 
       - name: Install dependencies
-        run: |
-          pip install --quiet supabase groq requests
+        run: pip install supabase groq requests
 
-      - name:  Run AI Agent Logic
+      - name: Run AI analysis
         env:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
